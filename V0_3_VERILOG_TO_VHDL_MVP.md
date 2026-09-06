@@ -6,7 +6,9 @@ v0.3 starts from the published `v0.2.0` commit
 `f283854d2d059e1bc54174d7f9509430c984bbe7`. The published tag, Release,
 wheel, SBOM and golden files are immutable historical artifacts. The working
 candidate uses display version `0.3.0-rc1` and PEP 440 version `0.3.0rc1`; it is
-not a tag or GitHub Release.
+published as the `v0.3.0-rc1` GitHub prerelease at commit
+`6f49ffa849d49c5ef2e99ec460ec9f53774ada76`. Later workspace changes are
+development work and do not replace the published artifacts.
 
 The new path must preserve all of the following:
 
@@ -110,6 +112,13 @@ but not the complete language-level simulation model:
   cycle-for-cycle equivalent;
 - `HDLX-V2V-UNSIZED-SIZING`: unsized integer rules and VHDL overload/target sizing
   are not declared generally equivalent.
+
+Post-RC reset coverage hardening adds `HDLX-V2V-RESET-COVERAGE` when a reset
+branch cannot be proven to assign every state object on every control path.
+Both modes emit the warning without changing generated HDL. Whole-object writes
+are tracked through blocks and if/case branch intersections; slice coverage is
+not inferred. This is a write-coverage check, not proof that the assigned values
+are known, independent of previous state, or simulation-equivalent.
 
 ## 6. Naming, hierarchy and comments
 

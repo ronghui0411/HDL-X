@@ -101,6 +101,22 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
                             )
                         )
 
+                    else:
+                        uncovered = targets - self._definitely_assigned(item.reset_body)
+                        if uncovered:
+                            diagnostics.append(
+                                self._warning(
+                                    "HDLX-V2V-RESET-COVERAGE",
+                                    f"模块 {module.name} 的 reset 分支不能证明在所有路径上"
+                                    "完整赋值以下状态："
+                                    f"{', '.join(sorted(uncovered))}；这些状态仍可能保留 "
+                                    "Verilog X / VHDL U 初态差异。",
+                                    item,
+                                    suggestion="确认复位覆盖和复位值；差分比较应等待这些"
+                                    "状态首次获得已知值。分片赋值覆盖当前不作推断。",
+                                )
+                            )
+
             for target, sources in drivers.items():
                 if len(sources) > 1:
                     raise SemanticError(
@@ -148,6 +164,29 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
         if isinstance(item, SequentialProcess):
             return cls._statement_targets((*item.reset_body, *item.body))
         return set()
+
+    @classmethod
+    def _definitely_assigned(cls, statements: Iterable[object]) -> set[str]:
+        """保守计算每条控制路径都完整写入的对象，不推断位片覆盖或复位值。"""
+
+        assigned: set[str] = set()
+        for statement in statements:
+            if isinstance(statement, ProceduralAssignment):
+                if isinstance(statement.target, Identifier):
+                    assigned.add(statement.target.name)
+            elif isinstance(statement, IfStatement):
+                assigned.update(
+                    cls._definitely_assigned(statement.then_body)
+                    & cls._definitely_assigned(statement.else_body)
+                )
+            elif isinstance(statement, CaseStatement):
+                common = cls._definitely_assigned(statement.default_body)
+                for alternative in statement.alternatives:
+                    common.intersection_update(cls._definitely_assigned(alternative.body))
+                assigned.update(common)
+            elif isinstance(statement, BlockStatement):
+                assigned.update(cls._definitely_assigned(statement.statements))
+        return assigned
 
     @classmethod
     def _statement_targets(cls, statements: Iterable[object]) -> set[str]:

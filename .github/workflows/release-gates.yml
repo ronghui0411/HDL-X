@@ -200,7 +200,7 @@ jobs:
             --require-slang-integration \
             | tee build/slang-integration.log
           grep --fixed-strings \
-            "Slang integration: EXECUTED 96/96 (passed=96, failed=0, skipped=0, pyslang=11.0.0)" \
+            "Slang integration: EXECUTED 120/120 (passed=120, failed=0, skipped=0, pyslang=11.0.0)" \
             build/slang-integration.log
 
       - name: Run SystemVerilog compile and equivalence with zero skips
@@ -281,10 +281,10 @@ jobs:
             --basetemp build/pytest-quality \
             | tee build/full-quality.log
           grep --fixed-strings \
-            "GHDL integration: EXECUTED 146/146 (passed=146, failed=0, skipped=0, pyGHDL=6.0.0)" \
+            "GHDL integration: EXECUTED 170/170 (passed=170, failed=0, skipped=0, pyGHDL=6.0.0)" \
             build/full-quality.log
           grep --fixed-strings \
-            "Slang integration: EXECUTED 111/111 (passed=111, failed=0, skipped=0, pyslang=11.0.0)" \
+            "Slang integration: EXECUTED 135/135 (passed=135, failed=0, skipped=0, pyslang=11.0.0)" \
             build/full-quality.log
           grep --fixed-strings \
             "Semantic equivalence: EXECUTED 2/2 (passed=2, failed=0, skipped=0, missing=none)" \
@@ -295,7 +295,7 @@ jobs:
           grep --fixed-strings \
             "SystemVerilog equivalence: EXECUTED 8/8 (passed=8, failed=0, skipped=0, missing=none)" \
             build/full-quality.log
-          grep --extended-regexp '^403 passed in [0-9.]+s$' build/full-quality.log
+          grep --extended-regexp '^427 passed in [0-9.]+s$' build/full-quality.log
 
       - name: Run static quality checks
         run: |

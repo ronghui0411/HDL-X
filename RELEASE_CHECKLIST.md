@@ -1,8 +1,8 @@
 # HDL-X v0.3.0-rc1 Release Checklist
 
-本清单是候选发布门禁，不替代法律意见。`v0.2.0` 是不可变稳定基线；任何未勾选的
-“阻塞”项都表示尚未达到创建 `v0.3.0-rc1` tag 的条件。项目所有者尚未授权创建任何
-v0.3 tag 或 GitHub Release。
+本清单保留已发布 `v0.3.0-rc1` 的验收快照，不替代法律意见。`v0.2.0` 是不可变稳定
+基线；RC 已获所有者授权并发布。以下制品哈希与测试计数只对应已发布提交，不能作为
+后续工作区改动的验收证据；正式 v0.3.0 仍需另行授权。
 
 ## 兼容与架构门禁
 
@@ -71,8 +71,17 @@ v0.3 tag 或 GitHub Release。
 - [x] 候选代码 commit `f1082152bc7e511d42021d5572305982a5f49013` 已普通 push；真实
   GitHub Actions run `32685609281` 的 5 个 job 全部 success，且日志中的精确
   passed/failed/skipped 计数与本清单一致。
-- [ ] 只有上述门禁全部满足并获得项目所有者的单独发布授权后，才允许创建
-  `v0.3.0-rc1` tag 或 GitHub Release；不得 force-push。
+- [x] 所有者授权后已创建 annotated tag `v0.3.0-rc1` 和同名 prerelease，指向
+  `6f49ffa849d49c5ef2e99ec460ec9f53774ada76`；tag CI
+  [32688048054](https://github.com/ronghui0411/HDL-X/actions/runs/32688048054)
+  五个 job 全部成功，完整测试 403 passed、0 skipped；六个附件回下载哈希一致。
+
+## RC 后工作区加固（未发布）
+
+- 新增 reset 路径覆盖诊断及 24 项真实 Slang/GHDL 回归，保持已有生成文本。
+- CI 预期计数更新为完整 427、GHDL 170、Slang integration 120 / 完整 marker 135；
+  此处为新门禁要求，实际远程结果须以新提交的 run 为准。
+- 已发布 wheel、SBOM、tag 与 Release 保持不变；本节不是下一版本发布验收声明。
 
 ## 最终验证命令
 

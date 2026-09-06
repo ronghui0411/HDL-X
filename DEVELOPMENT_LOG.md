@@ -202,6 +202,35 @@
 - **Final SBOM:** 从上述 wheelhouse 重建 CycloneDX 1.6，共 21 个 project/dependency components；项目 `hdl-x@0.2.0` 明确依赖 `pyslang@11.0.0`，active extra 为 `systemverilog`。SBOM SHA-256 `d38f31295d0b87b8ebeb80233dcbfd967df3ad6b76a0bfde0c4ca1a3babd9f9d`。
 - **Remote final evidence:** freeze commit `36bb07045a1213c94f8e26d00dd6dd1f181d4614` 已普通 push。真实 GitHub Actions [run 32643506887](https://github.com/ronghui0411/HDL-X/actions/runs/32643506887) 四个 job 全部 success：Slang integration **41/41**、SystemVerilog compile/equivalence **8/8**、VHDL semantic equivalence **2/2**，全部 `failed=0, skipped=0`；完整质量 job **341 passed, 0 skipped**，GHDL **129/129**、Slang marker **49/49**，Ruff/compileall/pip check/VHDL golden diff 通过；isolated wheelhouse smoke 明确输出 `ISOLATED_WHEELHOUSE_SMOKE=PASSED`。
 - **Release status:** 技术冻结门禁已满足。当前仍没有 v0.2 tag 或 GitHub Release；根据项目所有者约束，必须等待明确“允许发布”后才创建 `v0.2.0` tag/Release。
+## 2026-09-07 — Post-RC reset coverage hardening
+
+- **Baseline:** `v0.3.0-rc1` / `6f49ffa849d49c5ef2e99ec460ec9f53774ada76` 已于
+  2026-08-24 发布为 prerelease；本轮开始时工作区干净且远端分支仍指向该提交。
+  以下是发布后的开发改进，不替换 RC 的 tag、Release、wheel 或 SBOM。
+- **Fix:** 原先只根据是否存在 reset 决定是否提示初态边界，会漏报同一过程内没有
+  完整复位的寄存器。V2V semantic boundary 新增 `HDLX-V2V-RESET-COVERAGE`，对
+  所有 reset 控制路径的完整对象写入取交集，明确列出覆盖不能证明的状态。
+  strict/best-effort 都返回 warning；位片覆盖和赋值是否为已知值不作推断。
+- **Architecture:** 只增加 semantic boundary 的诊断，Canonical API/JSON、parser、
+  lowering、render IR、generator 和模板均未改变，已有 golden 逐字保持。
+- **Regression:** 24 项新增测试使用真实 Slang 11.0.0 和 pyGHDL/libghdl 6.0.0，覆盖
+  同步/异步 reset、两种模式、缺失赋值、条件分支、case/default 和完整复位路径，
+  并断言诊断代码、severity、精确 process span 和受影响对象。新增测试先复现漏报，
+  修补后 24 passed、0 skipped。
+- **Local validation:** 完整 pytest **410 passed, 17 skipped**；GHDL **170/170**，
+  实际 Slang frontend **120 passed**，等价 marker 下的另外 15 项随外部工具缺失跳过。
+  17 项全部是已有 simulator 环境限制：VHDL 2、SV 8、V2V 7，缺 `ghdl/iverilog/vvp`。
+  Ruff、compileall、pip check、diff check 和 RC 的两组 golden 零差异通过。
+- **Wheel smoke:** 全新 `build/wheel-smoke-postrc-20260907-a1`、
+  `system_site_packages=False` venv，仅从完整 wheelhouse `--no-index` 安装，
+  CLI/doctor/三条真实转换/golden 字节比较通过，输出 `ISOLATED_WHEELHOUSE_SMOKE=PASSED`。
+  未发布验证 wheel SHA-256 为
+  `c5c74e027a474f9aba0ca032b9490c61f816ca36c1b987bcaca60f479cd80587`。
+  本轮新解析的依赖包含 pydantic 2.13.5、typer 0.27.2；根目录 SBOM 仍是已发布 RC
+  快照，不代表该验证 wheelhouse，下一候选冻结时须重新生成对应版本和材料。
+- **CI:** workflow 及其严格回归断言同步为完整 427、GHDL 170、Slang integration
+  120 / 完整 marker 135，原有 2/8/7 等价门禁计数不变；远程结果以新提交 run 为准。
+
 ## 0.3.0-rc1 Candidate — Verilog-2001 → VHDL-2008 MVP
 
 - **Stable baseline:** 以已发布 `v0.2.0` / `f283854d2d059e1bc54174d7f9509430c984bbe7` 为不可变基线；历史 tag、Release、wheel、SBOM 与既有 golden 未被改写。开发分支为 `codex/v0.3-verilog-to-vhdl`，本阶段没有创建 v0.3 tag 或 Release。

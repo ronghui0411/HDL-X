@@ -11,8 +11,8 @@ def test_release_workflow_requires_v02_and_v03_semantic_evidence() -> None:
 
     assert "tests/equivalence -m systemverilog_equivalence" in workflow
     assert (
-        "Slang integration: EXECUTED 96/96 "
-        "(passed=96, failed=0, skipped=0, pyslang=11.0.0)"
+        "Slang integration: EXECUTED 120/120 "
+        "(passed=120, failed=0, skipped=0, pyslang=11.0.0)"
     ) in workflow
     assert (
         "Slang integration: EXECUTED 8/8 "
@@ -29,14 +29,14 @@ def test_release_workflow_requires_v02_and_v03_semantic_evidence() -> None:
         "(passed=7, failed=0, skipped=0, missing=none)"
     ) in workflow
     assert (
-        "GHDL integration: EXECUTED 146/146 "
-        "(passed=146, failed=0, skipped=0, pyGHDL=6.0.0)"
+        "GHDL integration: EXECUTED 170/170 "
+        "(passed=170, failed=0, skipped=0, pyGHDL=6.0.0)"
     ) in workflow
     assert (
-        "Slang integration: EXECUTED 111/111 "
-        "(passed=111, failed=0, skipped=0, pyslang=11.0.0)"
+        "Slang integration: EXECUTED 135/135 "
+        "(passed=135, failed=0, skipped=0, pyslang=11.0.0)"
     ) in workflow
-    assert "^403 passed in [0-9.]+s$" in workflow
+    assert "^427 passed in [0-9.]+s$" in workflow
     assert "python -m compileall -q src tests scripts packaging/windows" in workflow
     assert "git diff --exit-code v0.2.0 -- tests/golden" in workflow
 

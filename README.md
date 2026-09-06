@@ -2,7 +2,7 @@
 
 HDL-X 是离线、源码到源码的 HDL 转换器。已发布稳定基线 `v0.2.0` 提供真实
 GHDL 驱动的 VHDL-2008 → Verilog-2001 与真实 Slang 驱动的受控 SystemVerilog →
-Verilog-2001。当前开发候选为 **v0.3.0-rc1**（PEP 440 metadata：
+Verilog-2001。已发布预览版为 **v0.3.0-rc1**（PEP 440 metadata：
 `0.3.0rc1`），新增范围明确的 Verilog-2001 → VHDL-2008 综合子集。
 
 三条路径共享语言无关 Canonical RTL IR；目标专属决定分别进入独立的
@@ -144,6 +144,11 @@ best-effort 不会跳过任何 RTL/结构节点。
 和 unsized arithmetic 分别报告 `HDLX-V2V-TIME-ZERO`、`HDLX-V2V-EDGE-META`、
 `HDLX-V2V-INITIAL-STATE`、`HDLX-V2V-META-VALUE`、`HDLX-V2V-UNSIZED-SIZING` warning。
 
+RC 后加固：存在 reset 不代表所有状态都被复位。若不能证明 reset 的每条分支都完整
+写入某个状态，strict 与 best-effort 均返回 `HDLX-V2V-RESET-COVERAGE`，列出受影响
+对象。该检查保守处理 if/case/default；分片赋值覆盖、复位表达式是否为已知值不在
+证明范围内。提示不改变生成 HDL，也不意味着施加一次 reset 后即可比较全部状态。
+
 这不是综合网表转换器，也不会 flatten 实例层次。
 
 ## 综合语义与仿真初态
@@ -227,7 +232,9 @@ HDL-X 自有源码由 `rh` 以 MIT License 发布，版权年份为 2026；完�
 这些材料是项目所有者确认后的技术发布记录，不构成法律意见。
 
 已发布的 v0.1.1 与 v0.2.0 均只采用源码和纯 Python wheel 边界。当前
-`v0.3.0-rc1` 仍是未打 tag、未创建 GitHub Release 的候选，也不发布 PyInstaller EXE。
+`v0.3.0-rc1` 已发布为 [GitHub prerelease](https://github.com/ronghui0411/HDL-X/releases/tag/v0.3.0-rc1)，
+不提供 PyInstaller EXE。后续工作区改进不是已发布 RC 制品；版本及 SBOM 保留 RC 快照，
+下一候选发布前必须重新冻结版本、构建 wheel 并生成对应 SBOM。
 依赖边界如下：
 
 - `hdl_x-0.3.0rc1-py3-none-any.whl` **不包含** pyGHDL/libghdl 或 pyslang/Slang；
