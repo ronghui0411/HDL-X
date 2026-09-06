@@ -202,6 +202,30 @@
 - **Final SBOM:** 从上述 wheelhouse 重建 CycloneDX 1.6，共 21 个 project/dependency components；项目 `hdl-x@0.2.0` 明确依赖 `pyslang@11.0.0`，active extra 为 `systemverilog`。SBOM SHA-256 `d38f31295d0b87b8ebeb80233dcbfd967df3ad6b76a0bfde0c4ca1a3babd9f9d`。
 - **Remote final evidence:** freeze commit `36bb07045a1213c94f8e26d00dd6dd1f181d4614` 已普通 push。真实 GitHub Actions [run 32643506887](https://github.com/ronghui0411/HDL-X/actions/runs/32643506887) 四个 job 全部 success：Slang integration **41/41**、SystemVerilog compile/equivalence **8/8**、VHDL semantic equivalence **2/2**，全部 `failed=0, skipped=0`；完整质量 job **341 passed, 0 skipped**，GHDL **129/129**、Slang marker **49/49**，Ruff/compileall/pip check/VHDL golden diff 通过；isolated wheelhouse smoke 明确输出 `ISOLATED_WHEELHOUSE_SMOKE=PASSED`。
 - **Release status:** 技术冻结门禁已满足。当前仍没有 v0.2 tag 或 GitHub Release；根据项目所有者约束，必须等待明确“允许发布”后才创建 `v0.2.0` tag/Release。
+## 2026-09-07 — Generate driver declaration scopes
+
+- **Baseline:** 上轮 `ce6372e35cc6e68d6fd687509458bbc1de83e0ec`，工作区干净，远端
+  分支一致；本地基线为 410 passed、17 个已说明的 simulator 环境 skip。
+- **Fix:** V2V driver 分析此前展开 generate 时只按名字收集 driver，错误合并不同
+  generate 块的同名局部信号和被遮蔽的外层信号。现在遍历时保留声明作用域身份，
+  未遮蔽的祖先引用仍共享身份。真实 shared/local multiple driver 继续明确失败。
+  修补局限于 semantic boundary；未改 Canonical API/JSON、parser、lowering 或 renderer。
+- **Tests:** 新增四个磁盘 Verilog fixture，8 个真实 Slang 集成回归（其中4项真实 GHDL
+  编译），先复现4个误报后修复；新增两组 GHDL/Icarus 差分场景，每组遍历4种二值
+  输入，VHDL testbench 另断言各输出与独立输入对应。CI V2V 门禁由7提升到9项。
+- **Local final checks:** 完整 pytest 418 passed、19 skipped；GHDL 174/174 全部通过，
+  Slang 实际执行128项全部通过，另外17个 Slang 标记场景随 simulator 缺失跳过。
+  19项明确为 VHDL 2、SV 8、V2V 9，缺 `ghdl/iverilog/vvp`，不计为 pass。
+  Ruff、compileall、pip check、diff check 和既有两组 golden 零差异通过。
+- **Isolated wheel smoke:** 新建 `build/wheel-smoke-scope-20260907-a1`，从完整
+  wheelhouse 以 `--no-index` 安装到 `system_site_packages=False` venv；CLI、doctor、
+  三条转换与 golden 字节比较通过，`ISOLATED_WHEELHOUSE_SMOKE=PASSED`。本地验证
+  wheel SHA-256 `22660af9305bdf6d79e4f420ada8d827e8635a5c529f1db72993dfccef4d0ff6`。
+  RC wheel、SBOM、metadata、tag/Release 不修改；验证 wheel 不作为发布制品。
+- **CI and scope:** 新门禁要求完整437、GHDL174、Slang integration128 / marker145、
+  V2V9、VHDL2、SV8，全部零失败零跳过，实际结果以新提交 run 为准。本轮没有扩大
+  位片重叠、多次 generate 展开或四态分辨语义的证明范围，也未授权新的 tag/Release。
+
 ## 2026-09-07 — Post-RC reset coverage hardening
 
 - **Baseline:** `v0.3.0-rc1` / `6f49ffa849d49c5ef2e99ec460ec9f53774ada76` 已于

@@ -83,6 +83,14 @@
   此处为新门禁要求，实际远程结果须以新提交的 run 为准。
 - 已发布 wheel、SBOM、tag 与 Release 保持不变；本节不是下一版本发布验收声明。
 
+## Generate 作用域加固（未发布）
+
+- 修复不同声明作用域的同名信号被误报为多驱动；保留真实多驱动诊断。
+- 新增 8 个集成回归与 2 个 GHDL/Icarus 差分场景，新的 CI 要求为完整 437、
+  GHDL 174、Slang integration 128 / 完整 marker 145、V2V differential 9。
+  VHDL 2 和 SV 8 个等价门禁不变，所有 CI 关键测试仍要求零失败、零跳过。
+- 这些计数是新门禁要求，实际结果以新提交的远程 run 为准；RC 制品不改写。
+
 ## 最终验证命令
 
 ```powershell

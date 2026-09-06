@@ -133,6 +133,12 @@ copied into private Raw spans before parser objects are released. Comments are m
 only to nodes with a safe source-span association; strict mode fails on the remainder,
 while best-effort reports exactly which comments were omitted.
 
+Driver identity is scoped to the declaration, not just its spelling. Sibling
+generate locals and shadowed declarations remain distinct, while unshadowed
+references to an ancestor declaration share its driver identity. This post-RC
+correction does not add slice-overlap or replicated-generate driver proofs.
+Real GHDL/Icarus differential cases cover sibling scopes and shadowing.
+
 ## 7. Verification gates
 
 The implementation is accepted only when all of these are true:

@@ -442,6 +442,46 @@ _INTEGER_VERILOG_TB = """module tb_v2v;
 endmodule
 """
 
+_SCOPE_VHDL_TB = """library ieee;
+use ieee.std_logic_1164.all;
+entity tb_v2v is end entity;
+architecture sim of tb_v2v is
+    signal a, b : std_logic := '0';
+    signal y, z : std_logic;
+begin
+    dut : entity work.V3SiblingScope port map (a => a, b => b, y => y, z => z);
+    stimulus : process
+    begin
+        for i in 0 to 3 loop
+            if (i mod 2) = 0 then a <= '0'; else a <= '1'; end if;
+            if (i / 2) = 0 then b <= '0'; else b <= '1'; end if;
+            wait for 1 ns;
+            assert y = a and z = b severity failure;
+            report "HDLX-TRACE " & integer'image(i) & " " &
+                std_logic'image(y) & " " & std_logic'image(z);
+        end loop;
+        wait;
+    end process;
+end architecture;
+"""
+
+_SCOPE_VERILOG_TB = """module tb_v2v;
+    reg a, b;
+    wire y, z;
+    integer i;
+    V3SiblingScope dut (.a(a), .b(b), .y(y), .z(z));
+    initial begin
+        for (i = 0; i < 4; i = i + 1) begin
+            a = i % 2;
+            b = i / 2;
+            #1;
+            $display("HDLX-TRACE %0d '%b' '%b'", i, y, z);
+        end
+        $finish;
+    end
+endmodule
+"""
+
 @pytest.mark.parametrize(
     ("fixture_name", "vhdl_testbench", "verilog_testbench", "trace_count"),
     [
@@ -486,6 +526,20 @@ endmodule
             _IF_GENERATE_VERILOG_TB,
             8,
             id="if-generate",
+        ),
+        pytest.param(
+            "v3_generate_sibling_scope.v",
+            _SCOPE_VHDL_TB,
+            _SCOPE_VERILOG_TB,
+            4,
+            id="generate-sibling-scope",
+        ),
+        pytest.param(
+            "v3_generate_shadow_scope.v",
+            _SCOPE_VHDL_TB.replace("V3SiblingScope", "V3ShadowScope"),
+            _SCOPE_VERILOG_TB.replace("V3SiblingScope", "V3ShadowScope"),
+            4,
+            id="generate-shadow-scope",
         ),
         pytest.param(
             "v3_integer_counter.v",

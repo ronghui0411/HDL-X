@@ -23,9 +23,11 @@ from hdl_x.ir import (
     LiteralKind,
     ProceduralAssignment,
     SequentialProcess,
+    Signal,
     Slice,
     TernaryExpr,
     UnaryExpr,
+    Variable,
 )
 
 
@@ -35,11 +37,12 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
     def analyze(self, design: Design) -> tuple[Diagnostic, ...]:
         diagnostics: list[Diagnostic] = []
         for module in design.modules:
-            drivers: dict[str, list[object]] = {}
-            for item in self._iter_items(module.items):
+            drivers: dict[tuple[str, ...], list[object]] = {}
+            for item, bindings in self._iter_items(module.items, bindings={}):
                 targets = self._item_targets(item)
                 for target in targets:
-                    drivers.setdefault(target, []).append(item)
+                    identity = bindings.get(target, (target,))
+                    drivers.setdefault(identity, []).append(item)
 
                 if self._item_contains_meta(item, value="z"):
                     raise SemanticError(
@@ -120,7 +123,8 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
             for target, sources in drivers.items():
                 if len(sources) > 1:
                     raise SemanticError(
-                        f"signal {target!r} 有 {len(sources)} 个独立 driver；当前 V2V MVP "
+                        f"signal {'.'.join(target)!r} 有 {len(sources)} 个独立 driver；"
+                        "当前 V2V MVP "
                         "不猜测 resolved/unresolved 映射",
                         code="HDLX-V2V-MULTIPLE-DRIVER",
                         source_span=getattr(sources[1], "source_span", None),
@@ -145,15 +149,33 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
         )
 
     @classmethod
-    def _iter_items(cls, items: Iterable[object]) -> Iterable[object]:
+    def _iter_items(
+        cls,
+        items: Iterable[object],
+        *,
+        bindings: dict[str, tuple[str, ...]],
+        path: tuple[str, ...] = (),
+    ) -> Iterable[tuple[object, dict[str, tuple[str, ...]]]]:
+        # 声明身份按词法作用域区分；未遮蔽的外层引用继续使用同一身份。
+        items = tuple(items)
+        local_bindings = dict(bindings)
+        for item in items:
+            if isinstance(item, Signal | Variable):
+                local_bindings[item.name] = (*path, item.name)
         for item in items:
             if isinstance(item, ForGenerate):
-                yield from cls._iter_items(item.body)
+                yield from cls._iter_items(
+                    item.body, bindings=local_bindings, path=(*path, item.label)
+                )
             elif isinstance(item, IfGenerate):
-                yield from cls._iter_items(item.then_body)
-                yield from cls._iter_items(item.else_body)
+                yield from cls._iter_items(
+                    item.then_body, bindings=local_bindings, path=(*path, item.label, "then")
+                )
+                yield from cls._iter_items(
+                    item.else_body, bindings=local_bindings, path=(*path, item.label, "else")
+                )
             else:
-                yield item
+                yield item, local_bindings
 
     @classmethod
     def _item_targets(cls, item: object) -> set[str]:
