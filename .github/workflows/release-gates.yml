@@ -24,6 +24,12 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Install Icarus and VVP
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes iverilog libgnat-13
+
       - name: Setup GHDL 6.0.0
         # 固定到审核过的 ghdl/setup-ghdl v1.5.1 commit。
         uses: ghdl/setup-ghdl@75eff367dadc0cd06454a118db0b458d44fdc3c3
@@ -31,12 +37,6 @@ jobs:
           version: "6.0.0"
           backend: mcode
           investigate: true
-
-      - name: Install Icarus and VVP
-        run: |
-          set -euxo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes iverilog
 
       - name: Install exact pyGHDL runtime and project
         run: |
@@ -85,6 +85,13 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Install Icarus and native runtimes
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes iverilog libgnat-13
+          dpkg-query --show libgnat-13
+
       - name: Setup GHDL 6.0.0
         # 固定到审核过的 ghdl/setup-ghdl v1.5.1 commit。
         uses: ghdl/setup-ghdl@75eff367dadc0cd06454a118db0b458d44fdc3c3
@@ -92,13 +99,6 @@ jobs:
           version: "6.0.0"
           backend: mcode
           investigate: true
-
-      - name: Install Icarus and native runtimes
-        run: |
-          set -euxo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes iverilog libgnat-13
-          dpkg-query --show libgnat-13
 
       - name: Install exact frontend wheels and project
         run: |
@@ -234,6 +234,13 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Install native runtimes
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes iverilog libgnat-13
+          dpkg-query --show --showformat='${Package} ${Version}\n' libgnat-13
+
       - name: Setup GHDL 6.0.0
         # 固定到审核过的 ghdl/setup-ghdl v1.5.1 commit。
         uses: ghdl/setup-ghdl@75eff367dadc0cd06454a118db0b458d44fdc3c3
@@ -241,13 +248,6 @@ jobs:
           version: "6.0.0"
           backend: mcode
           investigate: true
-
-      - name: Install native runtimes
-        run: |
-          set -euxo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes iverilog libgnat-13
-          dpkg-query --show --showformat='${Package} ${Version}\n' libgnat-13
 
       - name: Install exact frontend wheels and project
         run: |

@@ -40,6 +40,16 @@ def test_release_workflow_requires_v02_and_v03_semantic_evidence() -> None:
     assert "python -m compileall -q src tests scripts packaging/windows" in workflow
     assert "git diff --exit-code v0.2.0 -- tests/golden" in workflow
 
+    # setup-ghdl 会自行安装运行库，必须先刷新 runner 镜像中的旧索引。
+    jobs = re.split(r"^  [\w-]+:\s*$", workflow, flags=re.MULTILINE)
+    ghdl_jobs = [job for job in jobs if "uses: ghdl/setup-ghdl@" in job]
+    assert len(ghdl_jobs) == 3
+    for job in ghdl_jobs:
+        before_setup = job.split("uses: ghdl/setup-ghdl@", 1)[0]
+        assert before_setup.index("sudo apt-get update") < before_setup.index(
+            "sudo apt-get install --yes iverilog libgnat-13"
+        )
+
 
 def test_release_workflow_actions_are_pinned_to_full_commit_shas() -> None:
     workflow = (ROOT / ".github" / "workflows" / "release-gates.yml").read_text(
