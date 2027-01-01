@@ -27,6 +27,7 @@ from hdl_x.ir import (
     VectorType,
 )
 from hdl_x.transformer.identifier_resolver import NameStyle
+from hdl_x.transformer.v2v_widths import Affine, width
 
 _VHDL_KEYWORDS = frozenset(
     "abs access after alias all and architecture array assert assume attribute begin "
@@ -309,6 +310,10 @@ class VhdlExpressionLowering:
         replacements: dict[str, str] | None = None,
     ) -> str:
         rtl_type = self.target_type(target)
+        if isinstance(target, Identifier) and isinstance(rtl_type, VectorType):
+            sized = self._vector_value(value, rtl_type, target_text, replacements)
+            if sized is not None:
+                return sized
         if isinstance(value, Literal) and type(value.value) is int:
             integer = value.value
             if isinstance(rtl_type, ScalarType):
@@ -323,6 +328,48 @@ class VhdlExpressionLowering:
                 function = "to_signed" if rtl_type.signed else "to_unsigned"
                 return f"{function}({integer}, {target_text}'length)"
         return self.expression(value, replacements=replacements)
+
+    def _vector_value(
+        self, value: object, target: VectorType, name: str, replacements: dict[str, str] | None
+    ) -> str | None:
+        if isinstance(value, BinaryExpr) and value.operator in {
+            BinaryOperator.ADD, BinaryOperator.SUBTRACT
+        }:
+            args = [value.left, value.right]
+        else:
+            args = [value]
+        vectors = []
+        for arg in args:
+            if not isinstance(arg, Identifier):
+                return None
+            typ = self.rtl_types.get(arg.name)
+            if not isinstance(typ, VectorType):
+                return None
+            vectors.append(typ)
+        env = {key: Affine(((key, 1),)) for key in self.rtl_types}
+        dest = width(target.range, env)
+        signed = all(t.signed for t in vectors)
+        parts = []
+        for arg, typ in zip(args, vectors, strict=True):
+            text = self.expression(arg, replacements=replacements)
+            src = width(typ.range, env)
+            if typ.signed and not signed:
+                text = f"unsigned({text})"
+            if src is None or dest is None or src != dest:
+                # 加减法对低 N 位封闭。signed resize 缩窄会保留符号位，
+                # 因此只用它扩展，再用 unsigned 截取低位。
+                if signed:
+                    size = f"maximum({text}'length, {name}'length)"
+                    text = f"signed(resize(unsigned(resize({text}, {size})), {name}'length))"
+                else:
+                    text = f"resize({text}, {name}'length)"
+            parts.append(text)
+        result = parts[0]
+        if isinstance(value, BinaryExpr):
+            result += f" {_BINARY_OPERATORS[value.operator][0]} {parts[1]}"
+        if signed != target.signed:
+            result = f"{'signed' if target.signed else 'unsigned'}({result})"
+        return result
 
     def target_type(self, target: object) -> RTLType | None:
         name = self.root_name(target)

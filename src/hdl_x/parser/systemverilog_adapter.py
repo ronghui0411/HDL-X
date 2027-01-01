@@ -464,13 +464,14 @@ class SystemVerilogAdapter(ParserAdapter[RawSystemVerilogDesign]):
                     target=self._adapt_expression(
                         self._object(assignment.get("left"), "assignment target")
                     ),
-                    value=self._adapt_expression(
-                        self._object(assignment.get("right"), "assignment value")
-                    ),
+                    value=self._continuous_value(assignment),
                     source_span=self._source_span,
                 )
             )
         return result
+
+    def _continuous_value(self, assignment: JsonObject) -> ExpressionNode:
+        return self._adapt_expression(self._object(assignment.get("right"), "assignment value"))
 
     def _adapt_always_comb(self, member: JsonObject) -> CombinationalProcess:
         statement = self._object(member.get("statement"), "always_comb statement")

@@ -75,6 +75,8 @@ class PySlangBackend(SlangFrontendBackend):
         )
 
         if diagnostics:
+            diagnostics = self._blocking_diagnostics(diagnostics, compilation, pyslang)
+        if diagnostics:
             self._raise_diagnostic(
                 diagnostics[0],
                 pyslang=pyslang,
@@ -192,6 +194,11 @@ class PySlangBackend(SlangFrontendBackend):
                 "end_line": raw.end_line,
                 "end_column": raw.end_column,
             }
+
+    def _blocking_diagnostics(
+        self, diagnostics: tuple[Any, ...], compilation: Any, pyslang: Any
+    ) -> tuple[Any, ...]:
+        return diagnostics
 
     def _raise_diagnostic(
         self,

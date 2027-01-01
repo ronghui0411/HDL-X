@@ -96,8 +96,8 @@ best-effort modes with an `HDLX-V2V-*` diagnostic:
 - mixed edge and level events, multiple clocks or ambiguous reset classification;
 - sequential blocking or combinational nonblocking assignment;
 - `casex`/`casez`, wildcard matching or target-dependent X optimism;
-- mixed signed/unsigned sizing, implicit truncation/width-mismatched arithmetic and
-  unsupported literal sizing;
+- implicit mixed sizing outside the direct vector assignment profile below,
+  including nested arithmetic and unsupported literal sizing;
 - cross-file compilation units or unresolved external interfaces;
 - unlabeled/case generate, if-generate with independently labeled else hierarchy,
   dynamic bounds or unsupported generate-local declarations.
@@ -142,6 +142,24 @@ object. A replicated write to an ancestor must directly index by the sole
 repeating genvar. Other mappings and unresolved overlaps fail in both modes.
 Real GHDL/Icarus differential cases cover sibling scopes and shadowing.
 
+### Development branch: vector widths and arithmetic
+
+Named and positional overrides are substituted in the parent scope. Omitted
+generics use child defaults in declaration order. Vector identifiers and slices
+must match formal widths after affine normalization (+, −, constant factors);
+otherwise conversion fails with `HDLX-V2V-PORT-WIDTH`. Slice endpoints with
+identical symbolic coefficients can be ordered by their constant offsets.
+External overrides must preserve valid nonempty ranges, direction and bounds
+without integer overflow. This is not a solver for arbitrary parameter domains.
+
+For continuous assignments between whole vector identifiers, including a single
+addition or subtraction, any unsigned operand makes the arithmetic unsigned.
+Otherwise widening sign-extends. Computing modulo the destination width keeps
+exactly the low bits even for negative values; VHDL signed resize alone would
+retain the original sign on narrowing. Destination signedness is applied last.
+The differential gate compares 128 binary operand pairs and 16 inputs with
+a non-default parent width. No X/Z equivalence is claimed.
+
 ## 7. Verification gates
 
 The implementation is accepted only when all of these are true:
@@ -158,7 +176,7 @@ The implementation is accepted only when all of these are true:
 
 The published RC passed the original Verilog→VHDL gate (`7/7 passed, 0 skipped`).
 The development branch adds sibling and shadowed generate scopes and requires
-`11/11 passed, 0 skipped`. The two scope cases compare all four binary input
+`13/13 passed, 0 skipped`. The two scope cases compare all four binary input
 combinations. Mixed instance/slice drivers and descending generated instances
 each compare all 16 four-bit inputs.
 Local frontend analysis alone does not establish trace equivalence.

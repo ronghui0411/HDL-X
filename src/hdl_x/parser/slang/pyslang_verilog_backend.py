@@ -52,6 +52,55 @@ class PySlangVerilogBackend(PySlangBackend):
                 diagnostic=diagnostic.model_copy(update={"code": code, "message": message})
             ) from error
 
+    def _blocking_diagnostics(
+        self, diagnostics: tuple[Any, ...], compilation: Any, pyslang: Any
+    ) -> tuple[Any, ...]:
+        # 仅将连续赋值中已证明为整向量的直赋和单层加减交给显式位宽 lowering。
+        if any(d.isError() for d in diagnostics):
+            return diagnostics
+        ranges = []
+        kinds = pyslang.syntax.SyntaxKind
+        expr = pyslang.ast.ExpressionKind
+
+        def collect(node: Any) -> None:
+            if node.kind != expr.Assignment or not node.left.type.isPackedArray:
+                return
+            syntax = node.syntax
+            if (
+                syntax is None
+                or syntax.parent.kind != kinds.ContinuousAssign
+                or syntax.left.kind != kinds.IdentifierName
+            ):
+                return
+            rhs = syntax.right
+            if rhs.kind != kinds.IdentifierName and not (
+                rhs.kind in (kinds.AddExpression, kinds.SubtractExpression)
+                and rhs.left.kind == rhs.right.kind == kinds.IdentifierName
+            ):
+                return
+            operands = []
+            node.right.visit(lambda n: operands.append(n) if n.kind == expr.NamedValue else None)
+            if operands and all(n.type.isPackedArray for n in operands):
+                ranges.append(rhs.sourceRange)
+
+        compilation.getRoot().visit(collect)
+        handled = {
+            "DiagCode(SignConversion)",
+            "DiagCode(WidthExpand)",
+            "DiagCode(WidthTruncate)",
+            "DiagCode(ArithOpMismatch)",
+        }
+        return tuple(
+            d
+            for d in diagnostics
+            if str(d.code) not in handled
+            or not any(
+                r.start.buffer == d.location.buffer
+                and r.start.offset <= d.location.offset < r.end.offset
+                for r in ranges
+            )
+        )
+
     def _raise_diagnostic(
         self,
         diagnostic: Any,
@@ -61,7 +110,14 @@ class PySlangVerilogBackend(PySlangBackend):
         source_path: Path,
     ) -> None:
         diagnostic_code = str(diagnostic.code)
+        if diagnostic_code in {"DiagCode(PortWidthExpand)", "DiagCode(PortWidthTruncate)"}:
+            raise UnsupportedConstructError(
+                "实例端口连接需要隐式扩展或截断",
+                code="HDLX-V2V-PORT-WIDTH",
+                source_span=self._location_span(diagnostic.location, source_manager, source_path),
+            )
         if diagnostic_code in {
+            "DiagCode(WidthExpand)",
             "DiagCode(ArithOpMismatch)",
             "DiagCode(WidthTruncate)",
         }:

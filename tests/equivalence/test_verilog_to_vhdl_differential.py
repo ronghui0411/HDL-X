@@ -482,9 +482,68 @@ _SCOPE_VERILOG_TB = """module tb_v2v;
 endmodule
 """
 
+_MATH_VHDL_TB = """library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+entity tb_v2v is end entity;
+architecture sim of tb_v2v is
+    signal a : signed(3 downto 0);
+    signal b : unsigned(2 downto 0);
+    signal sum, ext : unsigned(5 downto 0);
+    signal diff, cut : signed(1 downto 0);
+    signal twice : signed(5 downto 0);
+begin
+    dut : entity work.VectorMath port map (a, b, sum, diff, ext, cut, twice);
+    process
+    begin
+        for i in 0 to 127 loop
+            a <= to_signed(i / 8 - 8, 4);
+            b <= to_unsigned(i mod 8, 3);
+            wait for 1 ns;
+            report "HDLX-TRACE " & integer'image(i) & " " & to_string(sum) & " " &
+                to_string(diff) & " " & to_string(ext) & " " & to_string(cut) &
+                " " & to_string(twice);
+        end loop;
+        wait;
+    end process;
+end architecture;
+"""
+
+_MATH_VERILOG_TB = """module tb_v2v;
+    reg signed [3:0] a;
+    reg [2:0] b;
+    wire [5:0] sum, ext;
+    wire signed [1:0] diff, cut;
+    wire signed [5:0] twice;
+    integer i;
+    VectorMath dut(a, b, sum, diff, ext, cut, twice);
+    initial begin
+        for (i=0; i<128; i=i+1) begin
+            a = i / 8 - 8;
+            b = i % 8;
+            #1;
+            $display("HDLX-TRACE %0d %b %b %b %b %b", i, sum, diff, ext, cut, twice);
+        end
+        $finish;
+    end
+endmodule
+"""
+
+
 @pytest.mark.parametrize(
     ("fixture_name", "vhdl_testbench", "verilog_testbench", "trace_count"),
     [
+        pytest.param(
+            "v3_vector_math.v", _MATH_VHDL_TB, _MATH_VERILOG_TB, 128,
+            id="mixed-extension-low-bit-truncation",
+        ),
+        pytest.param(
+            "v3_symbolic_split.v",
+            _HIERARCHY_VHDL_TB.replace("V3Hierarchy", "SymbolicSplit"),
+            _HIERARCHY_VERILOG_TB.replace("V3Hierarchy", "SymbolicSplit"),
+            16,
+            id="overridden-symbolic-slices",
+        ),
         pytest.param(
             "v3_comb_case.v",
             _COMBINATIONAL_VHDL_TB,

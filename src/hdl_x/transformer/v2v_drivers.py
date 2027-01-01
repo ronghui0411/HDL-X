@@ -16,7 +16,6 @@ from hdl_x.ir import (
     IfStatement,
     Index,
     Instance,
-    Literal,
     Module,
     PortDirection,
     ProceduralAssignment,
@@ -26,24 +25,15 @@ from hdl_x.ir import (
     Variable,
 )
 
-Interval = tuple[int, int]
+from .v2v_widths import Affine, Env, affine, bounds, check_ports
+
+Interval = tuple[Affine, Affine]
 Path = tuple[str, ...]
 
 
 class _Write(NamedTuple):
     owner: object
     interval: Interval | None
-
-
-def _integer(value: object) -> int | None:
-    if isinstance(value, Literal):
-        value = value.value
-    return value if type(value) is int else None
-
-
-def _interval(left: object, right: object) -> Interval | None:
-    a, b = _integer(left), _integer(right)
-    return None if a is None or b is None else (min(a, b), max(a, b))
 
 
 def _assignments(body: Sequence[object]) -> Iterator[ProceduralAssignment]:
@@ -94,7 +84,7 @@ def _writes(item: object, modules: dict[str, Module]) -> Iterator[tuple[object, 
 
 
 def _region(
-    target: object, loops: tuple[ForGenerate, ...], item: object, key: Path
+    target: object, loops: tuple[ForGenerate, ...], item: object, key: Path, env: Env
 ) -> Interval | None:
     # 组合过程在末尾回写整个局部变量，不能按源语句位片拆分驱动。
     if isinstance(item, CombinationalProcess):
@@ -107,8 +97,7 @@ def _region(
             and repeated[0].index_name == index
             and sum(loop.index_name == index for loop in loops) == 1
         ):
-            bounds = repeated[0].range
-            return _interval(bounds.left, bounds.right)
+            return bounds(repeated[0].range, env)
     if repeated:
         raise SemanticError(
             f"generate {repeated[0].label} 无法证明各次迭代对 {'.'.join(key)!r} 的写入互斥",
@@ -117,9 +106,10 @@ def _region(
             suggestion="使用循环局部信号，或用当前 genvar 直接索引外层目标。",
         )
     if isinstance(target, Index):
-        return _interval(target.index, target.index)
+        index = affine(target.index, env)
+        return None if index is None else (index, index)
     if isinstance(target, Slice):
-        return _interval(target.left, target.right)
+        return bounds(target, env)
     return None
 
 
@@ -138,7 +128,9 @@ def analyze_drivers(design: Design) -> None:
         for port in module.ports:
             if port.direction is PortDirection.INPUT:
                 drivers[(port.name,)] = [_Write(port, None)]
-        _scope(module.items, modules, drivers, {}, (), ())
+        env = {p.name: Affine(((p.name, 1),)) for p in module.parameters}
+        types = {p.name: p.rtl_type for p in module.ports}
+        _scope(module.items, modules, drivers, {}, (), (), env, types)
 
 
 def _scope(
@@ -148,17 +140,37 @@ def _scope(
     bindings: dict[str, tuple[Path, int]],
     path: Path,
     loops: tuple[ForGenerate, ...],
+    env: Env,
+    types: dict[str, object],
 ) -> None:
     local = dict(bindings)
+    env, types = dict(env), dict(types)
+    for loop in loops:
+        env.pop(loop.index_name, None)
     for item in items:
         if isinstance(item, Signal | Variable):
+            env.pop(item.name, None)
+            types[item.name] = item.rtl_type
             local[item.name] = ((*path, item.name), len(loops))
     for item in items:
         if isinstance(item, ForGenerate):
-            _scope(item.body, modules, drivers, local, (*path, item.label), (*loops, item))
+            _scope(
+                item.body, modules, drivers, local, (*path, item.label), (*loops, item), env, types
+            )
         elif isinstance(item, IfGenerate):
-            _scope(item.then_body, modules, drivers, local, (*path, item.label), loops)
-            _scope(item.else_body, modules, drivers, local, (*path, item.label, "else"), loops)
+            _scope(item.then_body, modules, drivers, local, (*path, item.label), loops, env, types)
+            _scope(
+                item.else_body,
+                modules,
+                drivers,
+                local,
+                (*path, item.label, "else"),
+                loops,
+                env,
+                types,
+            )
+        elif isinstance(item, Instance) and item.referenced_unit in modules:
+            check_ports(item, modules[item.referenced_unit], env, types)
         for owner, target in _writes(item, modules):
             root = target.value if isinstance(target, Index | Slice) else target
             if not isinstance(root, Identifier):
@@ -177,12 +189,16 @@ def _scope(
                         code="HDLX-V2V-GENERATE-DRIVER",
                         source_span=item.source_span,
                     )
-            region = _region(target, loops[depth:], item, key)
+            region = _region(target, loops[depth:], item, key, env)
             previous = drivers.setdefault(key, [])
             for other, interval in previous:
                 if other is owner:
                     continue
-                if region and interval and (region[1] < interval[0] or interval[1] < region[0]):
+                if (
+                    region
+                    and interval
+                    and (region[1].before(interval[0]) or interval[1].before(region[0]))
+                ):
                     continue
                 raise SemanticError(
                     f"signal {'.'.join(key)!r} 有独立驱动重叠或无法证明范围互斥",

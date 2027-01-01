@@ -581,6 +581,27 @@ class VerilogAdapter(SystemVerilogAdapter, ParserAdapter[RawSystemVerilogDesign]
         with self._using_node_span(member):
             return super()._adapt_continuous_assign(member)
 
+    def _continuous_value(self, assignment: JsonObject) -> Any:
+        target = self._object(assignment.get("left"), "assignment target")
+        rhs = self._object(assignment.get("right"), "assignment value")
+        kind = self._kind(rhs)
+        if kind in {"AddExpression", "SubtractExpression"} and all(
+            self._kind(n) == "IdentifierName"
+            and isinstance(self._declared_types.get(
+                self._token_text(n.get("identifier"), "identifier")
+            ), VectorType)
+            for n in (target, rhs["left"], rhs["right"])
+        ):
+            with self._using_node_span(rhs):
+                return BinaryExpr(
+                    operator=BinaryOperator.ADD if kind == "AddExpression"
+                    else BinaryOperator.SUBTRACT,
+                    left=self._adapt_expression(rhs["left"]),
+                    right=self._adapt_expression(rhs["right"]),
+                    source_span=self._source_span,
+                )
+        return super()._continuous_value(assignment)
+
     def _adapt_instances(self, member: JsonObject) -> list[Any]:
         with self._using_node_span(member):
             return super()._adapt_instances(member)
