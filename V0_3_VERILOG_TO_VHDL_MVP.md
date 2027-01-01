@@ -135,8 +135,11 @@ while best-effort reports exactly which comments were omitted.
 
 Driver identity is scoped to the declaration, not just its spelling. Sibling
 generate locals and shadowed declarations remain distinct, while unshadowed
-references to an ancestor declaration share its driver identity. This post-RC
-correction does not add slice-overlap or replicated-generate driver proofs.
+references to an ancestor declaration share its driver identity. Named and
+positional output connections are independent drivers. Static bit and slice
+intervals may coexist when disjoint. Combinational copy-back drives the whole
+object. A replicated write to an ancestor must directly index by the sole
+repeating genvar. Other mappings and unresolved overlaps fail in both modes.
 Real GHDL/Icarus differential cases cover sibling scopes and shadowing.
 
 ## 7. Verification gates
@@ -155,7 +158,9 @@ The implementation is accepted only when all of these are true:
 
 The published RC passed the original Verilog→VHDL gate (`7/7 passed, 0 skipped`).
 The development branch adds sibling and shadowed generate scopes and requires
-`9/9 passed, 0 skipped`. Both cases compare all four binary input combinations.
+`11/11 passed, 0 skipped`. The two scope cases compare all four binary input
+combinations. Mixed instance/slice drivers and descending generated instances
+each compare all 16 four-bit inputs.
 Local frontend analysis alone does not establish trace equivalence.
 
 Formal v0.3.0 requires separate owner approval.

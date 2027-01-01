@@ -514,6 +514,20 @@ endmodule
             id="named-positional-instances",
         ),
         pytest.param(
+            "v3_driver_slices.v",
+            _FOR_GENERATE_VHDL_TB.replace("V3Generate", "SplitBus"),
+            _FOR_GENERATE_VERILOG_TB.replace("V3Generate", "SplitBus"),
+            16,
+            id="instance-and-disjoint-slices",
+        ),
+        pytest.param(
+            "v3_driver_loop.v",
+            _FOR_GENERATE_VHDL_TB.replace("V3Generate", "LoopBus"),
+            _FOR_GENERATE_VERILOG_TB.replace("V3Generate", "LoopBus"),
+            16,
+            id="descending-generate-instance",
+        ),
+        pytest.param(
             "v3_generate_for.v",
             _FOR_GENERATE_VHDL_TB,
             _FOR_GENERATE_VERILOG_TB,

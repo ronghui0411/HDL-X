@@ -23,27 +23,21 @@ from hdl_x.ir import (
     LiteralKind,
     ProceduralAssignment,
     SequentialProcess,
-    Signal,
     Slice,
     TernaryExpr,
     UnaryExpr,
-    Variable,
 )
+from hdl_x.transformer.v2v_drivers import analyze_drivers
 
 
 class VerilogToVhdlSemanticBoundaryAnalysis:
     """拒绝不安全 driver/meta 结构，并报告已知调度与四态边界。"""
 
     def analyze(self, design: Design) -> tuple[Diagnostic, ...]:
+        analyze_drivers(design)
         diagnostics: list[Diagnostic] = []
         for module in design.modules:
-            drivers: dict[tuple[str, ...], list[object]] = {}
-            for item, bindings in self._iter_items(module.items, bindings={}):
-                targets = self._item_targets(item)
-                for target in targets:
-                    identity = bindings.get(target, (target,))
-                    drivers.setdefault(identity, []).append(item)
-
+            for item in self._iter_items(module.items):
                 if self._item_contains_meta(item, value="z"):
                     raise SemanticError(
                         "显式 Z/high-impedance 无法在当前 VHDL signal resolution "
@@ -105,6 +99,7 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
                         )
 
                     else:
+                        targets = self._statement_targets((*item.reset_body, *item.body))
                         uncovered = targets - self._definitely_assigned(item.reset_body)
                         if uncovered:
                             diagnostics.append(
@@ -120,16 +115,6 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
                                 )
                             )
 
-            for target, sources in drivers.items():
-                if len(sources) > 1:
-                    raise SemanticError(
-                        f"signal {'.'.join(target)!r} 有 {len(sources)} 个独立 driver；"
-                        "当前 V2V MVP "
-                        "不猜测 resolved/unresolved 映射",
-                        code="HDLX-V2V-MULTIPLE-DRIVER",
-                        source_span=getattr(sources[1], "source_span", None),
-                        suggestion="合并为单一 driver，或等待显式 resolution policy。",
-                    )
         return tuple(diagnostics)
 
     @staticmethod
@@ -149,43 +134,15 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
         )
 
     @classmethod
-    def _iter_items(
-        cls,
-        items: Iterable[object],
-        *,
-        bindings: dict[str, tuple[str, ...]],
-        path: tuple[str, ...] = (),
-    ) -> Iterable[tuple[object, dict[str, tuple[str, ...]]]]:
-        # 声明身份按词法作用域区分；未遮蔽的外层引用继续使用同一身份。
-        items = tuple(items)
-        local_bindings = dict(bindings)
-        for item in items:
-            if isinstance(item, Signal | Variable):
-                local_bindings[item.name] = (*path, item.name)
+    def _iter_items(cls, items: Iterable[object]) -> Iterable[object]:
         for item in items:
             if isinstance(item, ForGenerate):
-                yield from cls._iter_items(
-                    item.body, bindings=local_bindings, path=(*path, item.label)
-                )
+                yield from cls._iter_items(item.body)
             elif isinstance(item, IfGenerate):
-                yield from cls._iter_items(
-                    item.then_body, bindings=local_bindings, path=(*path, item.label)
-                )
-                yield from cls._iter_items(
-                    item.else_body, bindings=local_bindings, path=(*path, item.label, "else")
-                )
+                yield from cls._iter_items(item.then_body)
+                yield from cls._iter_items(item.else_body)
             else:
-                yield item, local_bindings
-
-    @classmethod
-    def _item_targets(cls, item: object) -> set[str]:
-        if isinstance(item, ContinuousAssignment):
-            return cls._target_names(item.target)
-        if isinstance(item, CombinationalProcess):
-            return cls._statement_targets(item.body)
-        if isinstance(item, SequentialProcess):
-            return cls._statement_targets((*item.reset_body, *item.body))
-        return set()
+                yield item
 
     @classmethod
     def _definitely_assigned(cls, statements: Iterable[object]) -> set[str]:
@@ -338,6 +295,7 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
                 for part in (expression.value, expression.left, expression.right)
             )
         return False
+
     @classmethod
     def _target_names(cls, target: object) -> set[str]:
         if isinstance(target, Identifier):

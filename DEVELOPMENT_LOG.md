@@ -202,6 +202,17 @@
 - **Final SBOM:** 从上述 wheelhouse 重建 CycloneDX 1.6，共 21 个 project/dependency components；项目 `hdl-x@0.2.0` 明确依赖 `pyslang@11.0.0`，active extra 为 `systemverilog`。SBOM SHA-256 `d38f31295d0b87b8ebeb80233dcbfd967df3ad6b76a0bfde0c4ca1a3babd9f9d`。
 - **Remote final evidence:** freeze commit `36bb07045a1213c94f8e26d00dd6dd1f181d4614` 已普通 push。真实 GitHub Actions [run 32643506887](https://github.com/ronghui0411/HDL-X/actions/runs/32643506887) 四个 job 全部 success：Slang integration **41/41**、SystemVerilog compile/equivalence **8/8**、VHDL semantic equivalence **2/2**，全部 `failed=0, skipped=0`；完整质量 job **341 passed, 0 skipped**，GHDL **129/129**、Slang marker **49/49**，Ruff/compileall/pip check/VHDL golden diff 通过；isolated wheelhouse smoke 明确输出 `ISOLATED_WHEELHOUSE_SMOKE=PASSED`。
 - **Release status:** 技术冻结门禁已满足。当前仍没有 v0.2 tag 或 GitHub Release；根据项目所有者约束，必须等待明确“允许发布”后才创建 `v0.2.0` tag/Release。
+## 实例输出、分片和循环驱动安全
+
+- 从 `15feded` 开始，真实 Slang 用例复现实例输出漏检、固定位置重复驱动、
+  合法分片误拒。独立语义检查按声明身份、驱动源和静态闭区间判断冲突。
+  同一时序过程的多次赋值归为一个驱动，组合回写保守占用整个目标。
+- 循环局部声明只检查其声明之后进入的重复维度。支持单一重复维度直接按
+  genvar 写位，不按参数默认值猜测覆盖关系。双向端口及不支持的复合目标拒绝。
+- 本地完整测试 460 passed、21 skipped（缺独立 GHDL/Icarus/VVP）。
+  新增 42 个真实 Slang 测试全部通过，其中 8 个经 libghdl 分析。
+  新增两组 16 向量差分纳入远程零跳过检查。未修改公开 IR、模板或已有 golden。
+
 ## Generate 多驱动诊断复核
 
 - [73dcec6 的 CI](https://github.com/ronghui0411/HDL-X/actions/runs/34049030415)

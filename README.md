@@ -151,7 +151,16 @@ RC 后加固：存在 reset 不代表所有状态都被复位。若不能证明 
 
 generate 驱动分析按声明的词法作用域区分对象：兄弟 generate 块中的同名局部信号、
 内层对外层同名信号的遮蔽分别保持独立。未遮蔽的外层信号仍共享同一驱动身份；
-同一对象的多个连续或过程驱动继续结构化拒绝。本轮不扩展位片重叠或循环展开证明。
+命名和位置连接均按子模块端口方向解析，允许共享输入，每个已连接输出单独计为驱动。
+双向端口以 `HDLX-V2V-PORT-DRIVER` 拒绝，无法分解的复合目标以
+`HDLX-V2V-DRIVER-TARGET` 拒绝。不同驱动只允许静态可证互斥的单比特或区间；
+重叠、整对象冲突或范围互斥无法证明时报告 `HDLX-V2V-MULTIPLE-DRIVER`。
+组合过程末尾回写整个对象，故按整对象检查；时序过程内重复写入仍视为同一驱动。
+
+循环内允许每次迭代独立的局部声明。写入外层对象时，除可证单次循环外，须由单个
+重复维度的 genvar 直接索引目标，如 `assign y[i] = a[i];`。重复写固定位置、复杂
+索引或多重循环无法证明互斥时，两种模式均以 `HDLX-V2V-GENERATE-DRIVER` 拒绝。
+符号范围不按默认参数展开；调用方仍需确保参数覆盖后各索引合法。
 
 这不是综合网表转换器，也不会 flatten 实例层次。
 
@@ -454,9 +463,9 @@ CI 建议使用 Ubuntu 24.04：以官方 `ghdl/setup-ghdl@v1` 固定 GHDL `6.0.0
 官方 pyGHDL wheel 的 SHA-256，并对终端汇总强制要求 `passed=2, failed=0, skipped=0`。
 独立 `systemverilog-mvp` job 固定 `pyslang==11.0.0` Linux wheel URL 与 SHA-256，
 安装 Icarus/VVP；它先强制全部真实 Slang frontend integration 为
-`128/128 passed, 0 skipped`，再强制四项 Verilog-2001 编译和四项差分场景为
+`170/170 passed, 0 skipped`，再强制四项 Verilog-2001 编译和四项差分场景为
 `8/8 passed, 0 skipped`。新增 `verilog-to-vhdl-mvp` job 还固定 GHDL 6.0.0，
-并要求 Verilog→VHDL 差分 `9/9 passed, 0 skipped`，包括兄弟作用域和同名遮蔽。
+并要求 Verilog→VHDL 差分 `11/11 passed, 0 skipped`，包括兄弟作用域和同名遮蔽。
 本地无独立 simulator 时这些等价测试会明确
 skip；只有远端 jobs 实际运行成功后才能声称差分门禁通过。
 
