@@ -33,10 +33,11 @@ def test_generate_local_names_have_distinct_drivers(fixture: str, strict: bool) 
 
 @pytest.mark.parametrize("strict", [True, False])
 @pytest.mark.parametrize(
-    ("fixture", "line"), [("shared_driver", 12), ("local_multiple_driver", 9)]
+    ("fixture", "line", "target"),
+    [("shared_driver", 12, "value"), ("local_multiple_driver", 9, "g_inner.value")],
 )
 def test_generate_actual_multiple_drivers_still_fail(
-    fixture: str, line: int, strict: bool
+    fixture: str, line: int, target: str, strict: bool
 ) -> None:
     with pytest.raises(SemanticError) as caught:
         convert_file(
@@ -48,5 +49,5 @@ def test_generate_actual_multiple_drivers_still_fail(
     span = caught.value.diagnostic.source_span
     assert span is not None
     assert span.start.line == line
-    assert span.start.column >= 1
-    assert "value" in caught.value.diagnostic.message
+    assert span.start.column == 16
+    assert f"signal '{target}'" in caught.value.diagnostic.message

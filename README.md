@@ -454,9 +454,10 @@ CI 建议使用 Ubuntu 24.04：以官方 `ghdl/setup-ghdl@v1` 固定 GHDL `6.0.0
 官方 pyGHDL wheel 的 SHA-256，并对终端汇总强制要求 `passed=2, failed=0, skipped=0`。
 独立 `systemverilog-mvp` job 固定 `pyslang==11.0.0` Linux wheel URL 与 SHA-256，
 安装 Icarus/VVP；它先强制全部真实 Slang frontend integration 为
-`96/96 passed, 0 skipped`，再强制四项 Verilog-2001 编译和四项差分场景为
+`128/128 passed, 0 skipped`，再强制四项 Verilog-2001 编译和四项差分场景为
 `8/8 passed, 0 skipped`。新增 `verilog-to-vhdl-mvp` job 还固定 GHDL 6.0.0，
-并强制新方向 `7/7 passed, 0 skipped`。本地无独立 simulator 时这些等价测试会明确
+并要求 Verilog→VHDL 差分 `9/9 passed, 0 skipped`，包括兄弟作用域和同名遮蔽。
+本地无独立 simulator 时这些等价测试会明确
 skip；只有远端 jobs 实际运行成功后才能声称差分门禁通过。
 
 v0.3 候选门禁见 [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md)。仓库

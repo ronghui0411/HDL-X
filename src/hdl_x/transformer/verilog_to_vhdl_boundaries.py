@@ -169,7 +169,7 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
                 )
             elif isinstance(item, IfGenerate):
                 yield from cls._iter_items(
-                    item.then_body, bindings=local_bindings, path=(*path, item.label, "then")
+                    item.then_body, bindings=local_bindings, path=(*path, item.label)
                 )
                 yield from cls._iter_items(
                     item.else_body, bindings=local_bindings, path=(*path, item.label, "else")

@@ -79,8 +79,8 @@
 ## RC 后工作区加固（未发布）
 
 - 新增 reset 路径覆盖诊断及 24 项真实 Slang/GHDL 回归，保持已有生成文本。
-- CI 预期计数更新为完整 427、GHDL 170、Slang integration 120 / 完整 marker 135；
-  此处为新门禁要求，实际远程结果须以新提交的 run 为准。
+- [复位覆盖 CI](https://github.com/ronghui0411/HDL-X/actions/runs/34048428911)
+  通过，完整 427、GHDL 170、Slang integration 120 / 完整 marker 135，零跳过。
 - 已发布 wheel、SBOM、tag 与 Release 保持不变；本节不是下一版本发布验收声明。
 
 ## Generate 作用域加固（未发布）
@@ -89,7 +89,9 @@
 - 新增 8 个集成回归与 2 个 GHDL/Icarus 差分场景，新的 CI 要求为完整 437、
   GHDL 174、Slang integration 128 / 完整 marker 145、V2V differential 9。
   VHDL 2 和 SV 8 个等价门禁不变，所有 CI 关键测试仍要求零失败、零跳过。
-- 这些计数是新门禁要求，实际结果以新提交的远程 run 为准；RC 制品不改写。
+- [作用域 CI](https://github.com/ronghui0411/HDL-X/actions/runs/34049030415)
+  对应 `73dcec6`，五个任务及上述强制检查步骤均成功。复核时旧日志已返回 HTTP 410。
+- 后续多驱动诊断必须定位第二个驱动，局部信号路径使用源码标签（如 `g_inner.value`）。
 
 ## 最终验证命令
 

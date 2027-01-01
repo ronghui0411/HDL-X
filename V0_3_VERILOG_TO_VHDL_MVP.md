@@ -153,11 +153,9 @@ The implementation is accepted only when all of these are true:
 - full pytest, Ruff, compileall, pip check and isolated wheelhouse smoke pass;
 - version metadata, SBOM and v0.3 release checklist remain synchronized.
 
-The committed CI contract requires the seven Verilog→VHDL differential scenarios
-to report `7/7 passed, 0 skipped`. On the current Windows host, the generated VHDL
-DUT + testbench pairs pass pyGHDL 6.0.0 analysis 7/7 and the original Verilog DUT +
-testbench pairs pass pyslang 11.0.0 semantic compilation 7/7; standalone GHDL,
-Icarus and VVP are absent, so no local trace-equivalence pass is claimed. Remote
-CI evidence remains mandatory before RC acceptance.
+The published RC passed the original Verilog→VHDL gate (`7/7 passed, 0 skipped`).
+The development branch adds sibling and shadowed generate scopes and requires
+`9/9 passed, 0 skipped`. Both cases compare all four binary input combinations.
+Local frontend analysis alone does not establish trace equivalence.
 
-No v0.3 tag or GitHub Release may be created without a separate owner approval.
+Formal v0.3.0 requires separate owner approval.

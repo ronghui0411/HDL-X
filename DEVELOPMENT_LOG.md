@@ -202,6 +202,14 @@
 - **Final SBOM:** 从上述 wheelhouse 重建 CycloneDX 1.6，共 21 个 project/dependency components；项目 `hdl-x@0.2.0` 明确依赖 `pyslang@11.0.0`，active extra 为 `systemverilog`。SBOM SHA-256 `d38f31295d0b87b8ebeb80233dcbfd967df3ad6b76a0bfde0c4ca1a3babd9f9d`。
 - **Remote final evidence:** freeze commit `36bb07045a1213c94f8e26d00dd6dd1f181d4614` 已普通 push。真实 GitHub Actions [run 32643506887](https://github.com/ronghui0411/HDL-X/actions/runs/32643506887) 四个 job 全部 success：Slang integration **41/41**、SystemVerilog compile/equivalence **8/8**、VHDL semantic equivalence **2/2**，全部 `failed=0, skipped=0`；完整质量 job **341 passed, 0 skipped**，GHDL **129/129**、Slang marker **49/49**，Ruff/compileall/pip check/VHDL golden diff 通过；isolated wheelhouse smoke 明确输出 `ISOLATED_WHEELHOUSE_SMOKE=PASSED`。
 - **Release status:** 技术冻结门禁已满足。当前仍没有 v0.2 tag 或 GitHub Release；根据项目所有者约束，必须等待明确“允许发布”后才创建 `v0.2.0` tag/Release。
+## Generate 多驱动诊断复核
+
+- [73dcec6 的 CI](https://github.com/ronghui0411/HDL-X/actions/runs/34049030415)
+  五个任务成功，包括两组新增差分场景所在的零跳过门禁。复核时历史日志返回 HTTP 410。
+- 修正 if-generate 多驱动错误中的虚构层次 `g_inner.then.value`，使之与源码
+  `g_inner.value` 一致。严格断言两种模式下共享及局部对象的名称和第二个驱动的行列。
+- 同步 README 和设计说明中的开发分支门禁，保留 RC 的 7 组历史证据。
+
 ## 2026-09-07 — Generate driver declaration scopes
 
 - **Baseline:** 上轮 `ce6372e35cc6e68d6fd687509458bbc1de83e0ec`，工作区干净，远端
