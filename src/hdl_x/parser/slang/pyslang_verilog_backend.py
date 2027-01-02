@@ -55,7 +55,7 @@ class PySlangVerilogBackend(PySlangBackend):
     def _blocking_diagnostics(
         self, diagnostics: tuple[Any, ...], compilation: Any, pyslang: Any
     ) -> tuple[Any, ...]:
-        # 仅将整向量连续赋值的纯加减树交给显式位宽 lowering。
+        # 只放行有专用位宽 lowering 的连续赋值，不吞掉其他位置的告警。
         if any(d.isError() for d in diagnostics):
             return diagnostics
         ranges = []
@@ -70,7 +70,7 @@ class PySlangVerilogBackend(PySlangBackend):
             return n.kind == kinds.IdentifierName
 
         def collect(node: Any) -> None:
-            if node.kind != expr.Assignment or not node.left.type.isPackedArray:
+            if node.kind != expr.Assignment:
                 return
             syntax = node.syntax
             if (
@@ -80,7 +80,27 @@ class PySlangVerilogBackend(PySlangBackend):
             ):
                 return
             rhs = syntax.right
-            if not additive(rhs):
+            compare = rhs.kind in {
+                kinds.EqualityExpression, kinds.InequalityExpression, kinds.LessThanExpression,
+                kinds.LessThanEqualExpression, kinds.GreaterThanExpression,
+                kinds.GreaterThanEqualExpression,
+            }
+            shift = rhs.kind in {
+                kinds.LogicalShiftLeftExpression, kinds.LogicalShiftRightExpression,
+                kinds.ArithmeticShiftRightExpression, kinds.ArithmeticShiftLeftExpression,
+            }
+            if compare:
+                if node.left.type.bitWidth != 1 or node.left.type.isPackedArray:
+                    return
+            elif not node.left.type.isPackedArray:
+                return
+            if compare or shift or rhs.kind == kinds.MultiplyExpression:
+                if rhs.left.kind != kinds.IdentifierName or not (
+                    rhs.right.kind == kinds.IdentifierName
+                    or (shift and rhs.right.kind == kinds.IntegerLiteralExpression)
+                ):
+                    return
+            elif not additive(rhs):
                 return
             operands = []
             node.right.visit(lambda n: operands.append(n) if n.kind == expr.NamedValue else None)
@@ -93,6 +113,9 @@ class PySlangVerilogBackend(PySlangBackend):
             "DiagCode(WidthExpand)",
             "DiagCode(WidthTruncate)",
             "DiagCode(ArithOpMismatch)",
+            "DiagCode(SignCompare)",
+            "DiagCode(SignedLogicalShift)",
+            "DiagCode(UnsignedArithShift)",
         }
         return tuple(
             d

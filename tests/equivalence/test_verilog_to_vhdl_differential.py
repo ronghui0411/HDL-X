@@ -531,12 +531,39 @@ endmodule
 """
 
 
-def _random_benches(*, clocked: bool) -> tuple[str, str, int]:
+def _random_benches(*, clocked: bool, extended: bool = False) -> tuple[str, str, int]:
     rng = Random(0xAD03)
     words = [0, 65535, 0x8080, 0x7FFF] + [rng.getrandbits(16) for _ in range(256)]
     data = ", ".join(f'x"{word:04X}"' for word in words)
     init = "\n".join(f"words[{i}] = 16'h{word:04x};" for i, word in enumerate(words))
-    if clocked:
+    if extended and clocked:
+        declarations = """signal clk : std_logic := '0';
+    signal q, previous : unsigned(7 downto 0);"""
+        dut = ("PathOrder port map(clk, not x(15), x(14), x(13 downto 12), "
+               "x(7 downto 0), q, previous)")
+        verilog = """reg clk;
+    wire [7:0] q, previous;
+    PathOrder dut(clk, ~x[15], x[14], x[13:12], x[7:0], q, previous);"""
+        outputs = ["q", "previous"]
+    elif extended:
+        declarations = """signal product : signed(10 downto 0);
+    signal low, unsigned_r : unsigned(3 downto 0);
+    signal lsh : unsigned(7 downto 0);
+    signal logical_r : unsigned(2 downto 0);
+    signal arith_r : signed(2 downto 0);
+    signal lt, ge, eq : std_logic;"""
+        dut = ("Ops port map(signed(x(12 downto 8)), signed(x(7 downto 4)), x(3 downto 0), "
+               "product, low, lsh, logical_r, arith_r, unsigned_r, lt, ge, eq)")
+        verilog = """wire signed [10:0] product;
+    wire [3:0] low, unsigned_r;
+    wire [7:0] lsh;
+    wire [2:0] logical_r;
+    wire signed [2:0] arith_r;
+    wire lt, ge, eq;
+    Ops dut(x[12:8], x[7:4], x[3:0], product, low, lsh, logical_r, arith_r,
+            unsigned_r, lt, ge, eq);"""
+        outputs = ["product", "low", "lsh", "logical_r", "arith_r", "unsigned_r", "lt", "ge", "eq"]
+    elif clocked:
         declarations = """signal clk : std_logic := '0';
     signal first, last, previous : unsigned(7 downto 0);"""
         dut = "Ordered port map(clk, x(15 downto 8), x(7 downto 0), first, last, previous)"
@@ -556,8 +583,19 @@ def _random_benches(*, clocked: bool) -> tuple[str, str, int]:
     NestedMath dut(x[13:9], x[8:4], x[3:0], wide, cut, negative, staged);"""
         outputs = ["wide", "cut", "negative", "staged"]
     report = ' & " " & '.join(f"to_string({name})" for name in outputs)
+    if extended and not clocked:
+        for flag in ("lt", "ge", "eq"):
+            report = report.replace(f"to_string({flag})", f"std_logic'image({flag})")
     pulse = "clk <= '1'; wait for 1 ns; clk <= '0'; wait for 1 ns;" if clocked else ""
+    verilog_pulse = "clk=1; #1; clk=0; #1;" if clocked else ""
+    if extended and clocked:
+        # 复位有效时不产生时钟，确保真正验证异步复位。
+        pulse = f"if x(15) = '1' then {pulse} end if;"
+        verilog_pulse = f"if (x[15]) begin {verilog_pulse} end"
     start = int(clocked)
+    formats = " %b" * len(outputs)
+    if extended and not clocked:
+        formats = " %b" * 6 + " '%b'" * 3
     vhdl = f"""library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -591,9 +629,9 @@ end architecture;
         {"clk=0;" if clocked else ""}
         for (i=0; i<{len(words)}; i=i+1) begin
             x=words[i]; #1;
-            {"clk=1; #1; clk=0; #1;" if clocked else ""}
+            {verilog_pulse}
             if (i >= {start})
-                $display("HDLX-TRACE %0d{" %b"*len(outputs)}", i, {", ".join(outputs)});
+                $display("HDLX-TRACE %0d{formats}", i, {", ".join(outputs)});
         end
         $finish;
     end
@@ -607,6 +645,9 @@ endmodule
     [
         pytest.param("v3_nested_math.v", *_random_benches(clocked=False), id="random-add-tree"),
         pytest.param("v3_ordered.v", *_random_benches(clocked=True), id="random-order"),
+        pytest.param("v3_ops.v", *_random_benches(clocked=False, extended=True), id="random-ops"),
+        pytest.param("v3_path_order.v", *_random_benches(clocked=True, extended=True),
+                     id="random-path-order"),
         pytest.param(
             "v3_vector_math.v", _MATH_VHDL_TB, _MATH_VERILOG_TB, 128,
             id="mixed-extension-low-bit-truncation",

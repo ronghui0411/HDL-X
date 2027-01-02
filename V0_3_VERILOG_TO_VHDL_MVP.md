@@ -79,8 +79,11 @@ signal assignments without changing read-after-write behavior. VHDL lowering mus
 The persistent variable also preserves intentional latch state when a source branch
 does not assign the object. Sequential nonblocking assignments map directly to VHDL
 signal assignments inside the detected clock/reset process. The development
-branch also accepts blocking scratch registers in straight-line, reset-free
-top-level clocked processes with nonblocking updates. Each scratch must be
+branch also accepts blocking scratch registers in top-level clocked processes
+with nonblocking updates. Definitions are intersected at if/else and constant
+case joins, including an implicit empty path for missing branches. Synchronous
+and asynchronous reset bodies start with no inherited definitions, as does
+the normal body. Each scratch must be
 private, assigned as a whole and written before every read on that edge.
 Process variables update immediately; signal reads still see the previous
 value and the final scheduled write wins. Shared or mixed-target scratch
@@ -101,7 +104,7 @@ best-effort modes with an `HDLX-V2V-*` diagnostic:
 - sequential blocking outside the private scratch profile or combinational nonblocking;
 - `casex`/`casez`, wildcard matching or target-dependent X optimism;
 - implicit mixed sizing outside the direct vector assignment profile below,
-  including mixed products and unsupported literal sizing;
+  including nested products and unsupported literal sizing;
 - cross-file compilation units or unresolved external interfaces;
 - unlabeled/case generate, if-generate with independently labeled else hierarchy,
   dynamic bounds or unsupported generate-local declarations.
@@ -166,6 +169,14 @@ retain the original sign on narrowing. Destination signedness is applied last.
 The differential gate compares 128 binary operand pairs and 16 inputs with
 a non-default parent width. No X/Z equivalence is claimed.
 
+Direct packed-vector products use full numeric_std product width and retain
+low bits after extension. Mixed products and comparisons reinterpret both
+operands as unsigned; comparisons return a scalar. Shift data is extended
+before shifting, then truncated. Only signed arithmetic right shifts replicate
+the sign. Shift counts are nonnegative decimal integers within the VHDL integer
+range or static unsigned vectors up to 31 bits. Nested vector shifts/products
+are rejected. The operator profile assumes binary inputs, not X/Z propagation.
+
 ## 7. Verification gates
 
 The implementation is accepted only when all of these are true:
@@ -182,11 +193,11 @@ The implementation is accepted only when all of these are true:
 
 The published RC passed the original Verilog→VHDL gate (`7/7 passed, 0 skipped`).
 The development branch adds sibling and shadowed generate scopes and requires
-`15/15 passed, 0 skipped`. The two scope cases compare all four binary input
+`17/17 passed, 0 skipped`. The two scope cases compare all four binary input
 combinations. Mixed instance/slice drivers and descending generated instances
 each compare all 16 four-bit inputs.
 Local frontend analysis alone does not establish trace equivalence.
-The two randomized benches share seed `0xAD03`, four directed samples and
+The four randomized benches share seed `0xAD03`, four directed samples and
 256 random samples. The clocked bench omits the first edge from comparison
 to initialize the previous-value output (259 versus 260 arithmetic samples).
 

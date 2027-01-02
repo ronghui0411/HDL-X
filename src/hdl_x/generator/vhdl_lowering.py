@@ -383,7 +383,7 @@ class VhdlLowering:
                 process.reset_body,
                 process_kind="seq",
                 expressions=expressions,
-                replacements={},
+                replacements=replacements,
             )
             reset_if = VhdlIfStatementIR(
                 condition=reset_condition,

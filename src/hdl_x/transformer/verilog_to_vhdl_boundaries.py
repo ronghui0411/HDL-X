@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from hdl_x.diagnostics import Diagnostic, DiagnosticSeverity, SemanticError
 from hdl_x.ir import (
     BinaryExpr,
+    BinaryOperator,
     BlockStatement,
     CaseStatement,
     CombinationalProcess,
@@ -39,6 +40,22 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
         diagnostics: list[Diagnostic] = []
         for module in design.modules:
             for item in self._iter_items(module.items):
+                if any(
+                    isinstance(expr, BinaryExpr)
+                    and expr.operator in {
+                        BinaryOperator.MULTIPLY, BinaryOperator.SHIFT_LEFT,
+                        BinaryOperator.SHIFT_RIGHT, BinaryOperator.ARITHMETIC_SHIFT_RIGHT,
+                        BinaryOperator.EQUAL, BinaryOperator.NOT_EQUAL, BinaryOperator.LESS_THAN,
+                        BinaryOperator.LESS_EQUAL, BinaryOperator.GREATER_THAN,
+                        BinaryOperator.GREATER_EQUAL,
+                    }
+                    for expr in self._item_expressions(item)
+                ):
+                    diagnostics.append(self._warning(
+                        "HDLX-V2V-OPERATOR-META",
+                        "乘法、移位和比较仅保证稳定 0/1 输入；不保证 X/Z 传播等价。",
+                        item,
+                    ))
                 if self._item_contains_meta(item, value="z"):
                     raise SemanticError(
                         "显式 Z/high-impedance 无法在当前 VHDL signal resolution "
@@ -79,7 +96,7 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
                         )
                     )
                 elif isinstance(item, SequentialProcess):
-                    private_temporaries(module, item)
+                    scratch = private_temporaries(module, item)
                     diagnostics.append(
                         self._warning(
                             "HDLX-V2V-EDGE-META",
@@ -102,7 +119,9 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
 
                     else:
                         targets = self._statement_targets((*item.reset_body, *item.body))
-                        uncovered = targets - self._definitely_assigned(item.reset_body)
+                        uncovered = targets.difference(
+                            scratch, self._definitely_assigned(item.reset_body)
+                        )
                         if uncovered:
                             diagnostics.append(
                                 self._warning(

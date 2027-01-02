@@ -201,6 +201,15 @@ class VhdlExpressionLowering:
             return f"({text})" if precedence < parent else text
         if isinstance(expression, BinaryExpr):
             if expression.operator in {
+                BinaryOperator.MULTIPLY, BinaryOperator.SHIFT_LEFT,
+                BinaryOperator.SHIFT_RIGHT, BinaryOperator.ARITHMETIC_SHIFT_RIGHT,
+            } and self._contains_vector(expression):
+                raise GenerationError(
+                    "嵌套向量乘法或移位需要独立的中间位宽，请拆成独立赋值",
+                    code="HDLX-V2V-OPERATOR-SIZING",
+                    source_span=expression.source_span,
+                )
+            if expression.operator in {
                 BinaryOperator.CASE_EQUAL,
                 BinaryOperator.CASE_NOT_EQUAL,
             }:
@@ -310,6 +319,11 @@ class VhdlExpressionLowering:
         replacements: dict[str, str] | None = None,
     ) -> str:
         rtl_type = self.target_type(target)
+        if isinstance(value, BinaryExpr) and value.operator in _COMPARISONS | {
+            BinaryOperator.MULTIPLY, BinaryOperator.SHIFT_LEFT, BinaryOperator.SHIFT_RIGHT,
+            BinaryOperator.ARITHMETIC_SHIFT_RIGHT,
+        }:
+            return self._sized_operator(value, target, target_text, replacements)
         if isinstance(target, Identifier) and isinstance(rtl_type, VectorType):
             sized = self._vector_value(value, rtl_type, target_text, replacements)
             if sized is not None:
@@ -328,6 +342,73 @@ class VhdlExpressionLowering:
                 function = "to_signed" if rtl_type.signed else "to_unsigned"
                 return f"{function}({integer}, {target_text}'length)"
         return self.expression(value, replacements=replacements)
+
+    def _contains_vector(self, node: object) -> bool:
+        if isinstance(node, BinaryExpr):
+            return self._contains_vector(node.left) or self._contains_vector(node.right)
+        if isinstance(node, UnaryExpr):
+            return self._contains_vector(node.operand)
+        if isinstance(node, Concatenation | TernaryExpr):
+            return True
+        return isinstance(self.target_type(node), VectorType)
+
+    def _sized_operator(
+        self, value: BinaryExpr, target: object, name: str, replacements: dict[str, str] | None
+    ) -> str:
+        def unsupported() -> GenerationError:
+            return GenerationError(
+                "仅支持整向量直接运算、标量比较结果和非负常量或至多 31 位的 unsigned 移位量",
+                code="HDLX-V2V-OPERATOR-SIZING", source_span=value.source_span,
+            )
+
+        left, right = value.left, value.right
+        a, b = self.target_type(left), self.target_type(right)
+        dest = self.target_type(target)
+        if not isinstance(target, Identifier) or not isinstance(left, Identifier) or not isinstance(
+            a, VectorType
+        ):
+            raise unsupported()
+        x = self.expression(left, replacements=replacements)
+        y = self.expression(right, replacements=replacements)
+        op = value.operator
+        if op in _COMPARISONS or op is BinaryOperator.MULTIPLY:
+            if not isinstance(right, Identifier) or not isinstance(b, VectorType):
+                raise unsupported()
+            signed = a.signed and b.signed
+            if not signed:
+                x = f"unsigned({x})" if a.signed else x
+                y = f"unsigned({y})" if b.signed else y
+            if op in _COMPARISONS:
+                if not isinstance(dest, ScalarType):
+                    raise unsupported()
+                # numeric_std 同类型比较按较宽操作数对齐，与结果标量无关。
+                return f"'1' when {x} {_BINARY_OPERATORS[op][0]} {y} else '0'"
+            # numeric_std 乘积为两个操作数的总宽；缩窄必须截低位。
+            result = f"{x} * {y}"
+            if signed:
+                size = f"maximum({x}'length + {y}'length, {name}'length)"
+                result = f"unsigned(resize({result}, {size}))"
+        else:
+            if isinstance(right, Identifier) and isinstance(b, VectorType):
+                if b.signed or b.width is None or not 1 <= b.width <= 31:
+                    raise unsupported()
+                y = f"to_integer({y})"
+            elif not (isinstance(right, Literal) and type(right.value) is int
+                      and 0 <= right.value <= 2147483647):
+                raise unsupported()
+            # 先按左操作数符号扩展，完成移位后才截断；右操作数不参与结果宽度。
+            extended = f"resize({x}, maximum({x}'length, {name}'length))"
+            arithmetic = a.signed and op is BinaryOperator.ARITHMETIC_SHIFT_RIGHT
+            if a.signed and not arithmetic:
+                extended = f"unsigned({extended})"
+            function = "shift_left" if op is BinaryOperator.SHIFT_LEFT else "shift_right"
+            result = f"{function}({extended}, {y})"
+            if arithmetic:
+                result = f"unsigned({result})"
+        if not isinstance(dest, VectorType):
+            raise unsupported()
+        result = f"resize({result}, {name}'length)"
+        return f"signed({result})" if dest.signed else result
 
     def _vector_value(
         self, value: object, target: VectorType, name: str, replacements: dict[str, str] | None

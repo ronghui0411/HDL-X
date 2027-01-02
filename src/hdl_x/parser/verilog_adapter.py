@@ -34,7 +34,7 @@ from hdl_x.parser.slang import (
     RawSystemVerilogDesign,
     RawSystemVerilogModule,
 )
-from hdl_x.parser.systemverilog_adapter import SystemVerilogAdapter
+from hdl_x.parser.systemverilog_adapter import _BINARY_OPERATORS, SystemVerilogAdapter
 
 JsonObject = dict[str, Any]
 
@@ -584,6 +584,21 @@ class VerilogAdapter(SystemVerilogAdapter, ParserAdapter[RawSystemVerilogDesign]
     def _continuous_value(self, assignment: JsonObject) -> Any:
         target = self._object(assignment.get("left"), "assignment target")
         rhs = self._object(assignment.get("right"), "assignment value")
+        kind = self._kind(rhs)
+        op = _BINARY_OPERATORS.get(kind)
+        if kind == "ArithmeticShiftLeftExpression":
+            op = BinaryOperator.SHIFT_LEFT
+        if op in {
+            BinaryOperator.MULTIPLY, BinaryOperator.SHIFT_LEFT, BinaryOperator.SHIFT_RIGHT,
+            BinaryOperator.ARITHMETIC_SHIFT_RIGHT, BinaryOperator.EQUAL, BinaryOperator.NOT_EQUAL,
+            BinaryOperator.LESS_THAN, BinaryOperator.LESS_EQUAL, BinaryOperator.GREATER_THAN,
+            BinaryOperator.GREATER_EQUAL,
+        } and self._vector_name(rhs["left"]):
+            with self._using_node_span(rhs):
+                return BinaryExpr(
+                    operator=op, left=self._adapt_expression(rhs["left"]),
+                    right=self._adapt_expression(rhs["right"]), source_span=self._source_span,
+                )
         if self._vector_name(target):
             tree = self._additive_tree(rhs)
             if tree is not None:

@@ -138,10 +138,10 @@ jobs:
             --require-verilog-to-vhdl-equivalence \
             | tee build/verilog-to-vhdl-equivalence.log
           grep --fixed-strings \
-            "Slang integration: EXECUTED 15/15 (passed=15, failed=0, skipped=0, pyslang=11.0.0)" \
+            "Slang integration: EXECUTED 17/17 (passed=17, failed=0, skipped=0, pyslang=11.0.0)" \
             build/verilog-to-vhdl-equivalence.log
           grep --fixed-strings \
-            "Verilog to VHDL equivalence: EXECUTED 15/15 (passed=15, failed=0, skipped=0, missing=none)" \
+            "Verilog to VHDL equivalence: EXECUTED 17/17 (passed=17, failed=0, skipped=0, missing=none)" \
             build/verilog-to-vhdl-equivalence.log
   systemverilog-mvp:
     name: SystemVerilog MVP (pyslang 11.0.0 + Icarus)
@@ -200,7 +200,7 @@ jobs:
             --require-slang-integration \
             | tee build/slang-integration.log
           grep --fixed-strings \
-            "Slang integration: EXECUTED 201/201 (passed=201, failed=0, skipped=0, pyslang=11.0.0)" \
+            "Slang integration: EXECUTED 222/222 (passed=222, failed=0, skipped=0, pyslang=11.0.0)" \
             build/slang-integration.log
 
       - name: Run SystemVerilog compile and equivalence with zero skips
@@ -281,21 +281,21 @@ jobs:
             --basetemp build/pytest-quality \
             | tee build/full-quality.log
           grep --fixed-strings \
-            "GHDL integration: EXECUTED 191/191 (passed=191, failed=0, skipped=0, pyGHDL=6.0.0)" \
+            "GHDL integration: EXECUTED 194/194 (passed=194, failed=0, skipped=0, pyGHDL=6.0.0)" \
             build/full-quality.log
           grep --fixed-strings \
-            "Slang integration: EXECUTED 224/224 (passed=224, failed=0, skipped=0, pyslang=11.0.0)" \
+            "Slang integration: EXECUTED 247/247 (passed=247, failed=0, skipped=0, pyslang=11.0.0)" \
             build/full-quality.log
           grep --fixed-strings \
             "Semantic equivalence: EXECUTED 2/2 (passed=2, failed=0, skipped=0, missing=none)" \
             build/full-quality.log
           grep --fixed-strings \
-            "Verilog to VHDL equivalence: EXECUTED 15/15 (passed=15, failed=0, skipped=0, missing=none)" \
+            "Verilog to VHDL equivalence: EXECUTED 17/17 (passed=17, failed=0, skipped=0, missing=none)" \
             build/full-quality.log
           grep --fixed-strings \
             "SystemVerilog equivalence: EXECUTED 8/8 (passed=8, failed=0, skipped=0, missing=none)" \
             build/full-quality.log
-          grep --extended-regexp '^516 passed in [0-9.]+s$' build/full-quality.log
+          grep --extended-regexp '^539 passed in [0-9.]+s$' build/full-quality.log
 
       - name: Run static quality checks
         run: |
