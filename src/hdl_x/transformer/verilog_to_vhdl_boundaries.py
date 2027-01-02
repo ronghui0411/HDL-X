@@ -28,6 +28,7 @@ from hdl_x.ir import (
     UnaryExpr,
 )
 from hdl_x.transformer.v2v_drivers import analyze_drivers
+from hdl_x.transformer.v2v_order import private_temporaries
 
 
 class VerilogToVhdlSemanticBoundaryAnalysis:
@@ -78,6 +79,7 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
                         )
                     )
                 elif isinstance(item, SequentialProcess):
+                    private_temporaries(module, item)
                     diagnostics.append(
                         self._warning(
                             "HDLX-V2V-EDGE-META",

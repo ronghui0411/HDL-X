@@ -64,7 +64,7 @@ def test_sizing_exception_is_local(tmp_path: Path, strict: bool) -> None:
     source = tmp_path / "nested.v"
     source.write_text(
         "module Top(input wire signed [3:0] a,input wire [3:0] b,output wire [3:0] y,z);\n"
-        "assign y=a+b;\nassign z=(a+b)-b;\nendmodule\n",
+        "assign y=a+b;\nassign z=(a+b)*b;\nendmodule\n",
         encoding="utf-8",
     )
     with pytest.raises(UnsupportedConstructError) as caught:

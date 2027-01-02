@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from random import Random
 
 import pytest
 
@@ -530,9 +531,82 @@ endmodule
 """
 
 
+def _random_benches(*, clocked: bool) -> tuple[str, str, int]:
+    rng = Random(0xAD03)
+    words = [0, 65535, 0x8080, 0x7FFF] + [rng.getrandbits(16) for _ in range(256)]
+    data = ", ".join(f'x"{word:04X}"' for word in words)
+    init = "\n".join(f"words[{i}] = 16'h{word:04x};" for i, word in enumerate(words))
+    if clocked:
+        declarations = """signal clk : std_logic := '0';
+    signal first, last, previous : unsigned(7 downto 0);"""
+        dut = "Ordered port map(clk, x(15 downto 8), x(7 downto 0), first, last, previous)"
+        verilog = """reg clk;
+    wire [7:0] first, last, previous;
+    Ordered dut(clk, x[15:8], x[7:0], first, last, previous);"""
+        outputs = ["first", "last", "previous"]
+    else:
+        declarations = """signal wide, staged : unsigned(8 downto 0);
+    signal cut : unsigned(2 downto 0);
+    signal negative : signed(8 downto 0);"""
+        dut = ("NestedMath port map(signed(x(13 downto 9)), signed(x(8 downto 4)), "
+               "x(3 downto 0), wide, cut, negative, staged)")
+        verilog = """wire [8:0] wide, staged;
+    wire [2:0] cut;
+    wire signed [8:0] negative;
+    NestedMath dut(x[13:9], x[8:4], x[3:0], wide, cut, negative, staged);"""
+        outputs = ["wide", "cut", "negative", "staged"]
+    report = ' & " " & '.join(f"to_string({name})" for name in outputs)
+    pulse = "clk <= '1'; wait for 1 ns; clk <= '0'; wait for 1 ns;" if clocked else ""
+    start = int(clocked)
+    vhdl = f"""library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+entity tb_v2v is end entity;
+architecture sim of tb_v2v is
+    type samples is array (0 to {len(words)-1}) of unsigned(15 downto 0);
+    constant words : samples := ({data});
+    signal x : unsigned(15 downto 0);
+    {declarations}
+begin
+    dut : entity work.{dut};
+    process
+    begin
+        for i in words'range loop
+            x <= words(i); wait for 1 ns;
+            {pulse}
+            if i >= {start} then
+                report "HDLX-TRACE " & integer'image(i) & " " & {report};
+            end if;
+        end loop;
+        wait;
+    end process;
+end architecture;
+"""
+    reference = f"""module tb_v2v;
+    integer i;
+    reg [15:0] x, words[0:{len(words)-1}];
+    {verilog}
+    initial begin
+        {init}
+        {"clk=0;" if clocked else ""}
+        for (i=0; i<{len(words)}; i=i+1) begin
+            x=words[i]; #1;
+            {"clk=1; #1; clk=0; #1;" if clocked else ""}
+            if (i >= {start})
+                $display("HDLX-TRACE %0d{" %b"*len(outputs)}", i, {", ".join(outputs)});
+        end
+        $finish;
+    end
+endmodule
+"""
+    return vhdl, reference, len(words) - start
+
+
 @pytest.mark.parametrize(
     ("fixture_name", "vhdl_testbench", "verilog_testbench", "trace_count"),
     [
+        pytest.param("v3_nested_math.v", *_random_benches(clocked=False), id="random-add-tree"),
+        pytest.param("v3_ordered.v", *_random_benches(clocked=True), id="random-order"),
         pytest.param(
             "v3_vector_math.v", _MATH_VHDL_TB, _MATH_VERILOG_TB, 128,
             id="mixed-extension-low-bit-truncation",

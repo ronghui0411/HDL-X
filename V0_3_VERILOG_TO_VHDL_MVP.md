@@ -78,9 +78,13 @@ signal assignments without changing read-after-write behavior. VHDL lowering mus
 
 The persistent variable also preserves intentional latch state when a source branch
 does not assign the object. Sequential nonblocking assignments map directly to VHDL
-signal assignments inside the detected clock/reset process. Sequential blocking,
-combinational nonblocking, or mixed assignment classes are rejected rather than
-guessed.
+signal assignments inside the detected clock/reset process. The development
+branch also accepts blocking scratch registers in straight-line, reset-free
+top-level clocked processes with nonblocking updates. Each scratch must be
+private, assigned as a whole and written before every read on that edge.
+Process variables update immediately; signal reads still see the previous
+value and the final scheduled write wins. Shared or mixed-target scratch
+registers fail with `HDLX-V2V-SEQUENTIAL-BLOCKING` in both modes.
 
 ## 5. Conservative semantic boundaries
 
@@ -94,10 +98,10 @@ best-effort modes with an `HDLX-V2V-*` diagnostic:
 - tri-state/resolved-net behavior, drive strengths and charge/storage semantics;
 - ordinary level-sensitive always blocks that cannot be proven combinational;
 - mixed edge and level events, multiple clocks or ambiguous reset classification;
-- sequential blocking or combinational nonblocking assignment;
+- sequential blocking outside the private scratch profile or combinational nonblocking;
 - `casex`/`casez`, wildcard matching or target-dependent X optimism;
 - implicit mixed sizing outside the direct vector assignment profile below,
-  including nested arithmetic and unsupported literal sizing;
+  including mixed products and unsupported literal sizing;
 - cross-file compilation units or unresolved external interfaces;
 - unlabeled/case generate, if-generate with independently labeled else hierarchy,
   dynamic bounds or unsupported generate-local declarations.
@@ -152,8 +156,10 @@ identical symbolic coefficients can be ordered by their constant offsets.
 External overrides must preserve valid nonempty ranges, direction and bounds
 without integer overflow. This is not a solver for arbitrary parameter domains.
 
-For continuous assignments between whole vector identifiers, including a single
-addition or subtraction, any unsigned operand makes the arithmetic unsigned.
+For continuous assignments between whole vector identifiers, including nested
+addition and subtraction, any unsigned leaf makes the entire arithmetic tree
+unsigned. Parentheses preserve evaluation order but do not truncate; an
+intervening declared vector imposes its own width before the next assignment.
 Otherwise widening sign-extends. Computing modulo the destination width keeps
 exactly the low bits even for negative values; VHDL signed resize alone would
 retain the original sign on narrowing. Destination signedness is applied last.
@@ -176,9 +182,12 @@ The implementation is accepted only when all of these are true:
 
 The published RC passed the original Verilog→VHDL gate (`7/7 passed, 0 skipped`).
 The development branch adds sibling and shadowed generate scopes and requires
-`13/13 passed, 0 skipped`. The two scope cases compare all four binary input
+`15/15 passed, 0 skipped`. The two scope cases compare all four binary input
 combinations. Mixed instance/slice drivers and descending generated instances
 each compare all 16 four-bit inputs.
 Local frontend analysis alone does not establish trace equivalence.
+The two randomized benches share seed `0xAD03`, four directed samples and
+256 random samples. The clocked bench omits the first edge from comparison
+to initialize the previous-value output (259 versus 260 arithmetic samples).
 
 Formal v0.3.0 requires separate owner approval.

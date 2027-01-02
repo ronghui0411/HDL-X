@@ -16,6 +16,7 @@ from hdl_x.ir import (
     EdgeKind,
     ForGenerate,
     ForStatement,
+    Identifier,
     IfGenerate,
     IfStatement,
     Instance,
@@ -30,6 +31,7 @@ from hdl_x.ir import (
     Variable,
 )
 from hdl_x.transformer.identifier_resolver import NameStyle
+from hdl_x.transformer.v2v_order import private_temporaries
 
 from .vhdl_expression_lowering import VhdlExpressionLowering, VhdlNameAllocator
 from .vhdl_ir import (
@@ -140,9 +142,23 @@ class VhdlLowering:
             )
             for item in module.ports
         )
+        private = {
+            id(p): private_temporaries(module, p)
+            for p in module.items if isinstance(p, SequentialProcess)
+        }
+        locals_only = {name for group in private.values() for name in group}
+        temp_allocator = VhdlNameAllocator(self._name_style)
+        for name in names.values():
+            temp_allocator.reserve(name)
+        for signal in module.signals:
+            if signal.name in locals_only:
+                name = temp_allocator.allocate(f"{names[signal.name]}_now")
+                names[signal.name] = name
+                mappings[f"{module.name}.{signal.name}"] = name
         signals = tuple(
             self._signal_declaration(item, names=names, expressions=expressions)
             for item in (*module.signals, *module.variables)
+            if item.name not in locals_only
         )
 
         label_allocator = VhdlNameAllocator(self._name_style)
@@ -177,6 +193,7 @@ class VhdlLowering:
                 items.append(
                     self._lower_sequential_process(
                         item,
+                        temporaries=tuple(s for s in module.signals if s.name in private[id(item)]),
                         position=position,
                         expressions=expressions,
                         label_allocator=label_allocator,
@@ -333,6 +350,7 @@ class VhdlLowering:
         self,
         process: SequentialProcess,
         *,
+        temporaries: tuple[Signal, ...] = (),
         position: int,
         expressions: VhdlExpressionLowering,
         label_allocator: VhdlNameAllocator,
@@ -341,11 +359,16 @@ class VhdlLowering:
         clock = expressions.expression(process.clock)
         edge_name = "rising_edge" if process.edge is EdgeKind.POSITIVE else "falling_edge"
         edge_condition = f"{edge_name}({clock})"
+        replacements = {s.name: expressions.names[s.name] for s in temporaries}
+        declarations = tuple(
+            self._signal_declaration(s, names=replacements, expressions=expressions)
+            for s in temporaries
+        )
         normal_body = self._lower_statements(
             process.body,
             process_kind="seq",
             expressions=expressions,
-            replacements={},
+            replacements=replacements,
         )
         sensitivity = [clock]
         if process.reset is None:
@@ -391,7 +414,7 @@ class VhdlLowering:
         return VhdlProcessIR(
             label=label,
             sensitivity=tuple(dict.fromkeys(sensitivity)),
-            declarations=(),
+            declarations=declarations,
             body=body,
             leading_comments=tuple(process.leading_comments),
             trailing_comments=tuple(process.trailing_comments),
@@ -408,9 +431,13 @@ class VhdlLowering:
         result: list[VhdlStatementIR] = []
         for statement in statements:
             if isinstance(statement, ProceduralAssignment):
+                immediate = process_kind == "comb" or (
+                    isinstance(statement.target, Identifier)
+                    and statement.target.name in replacements
+                )
                 expected = (
                     AssignmentKind.BLOCKING
-                    if process_kind == "comb"
+                    if immediate
                     else AssignmentKind.NON_BLOCKING
                 )
                 if statement.assignment_kind is not expected:
@@ -431,7 +458,7 @@ class VhdlLowering:
                 result.append(
                     VhdlAssignmentIR(
                         target=target,
-                        operator=":=" if process_kind == "comb" else "<=",
+                        operator=":=" if immediate else "<=",
                         value=expressions.assignment_value(
                             statement.value,
                             statement.target,

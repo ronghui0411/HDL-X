@@ -584,23 +584,35 @@ class VerilogAdapter(SystemVerilogAdapter, ParserAdapter[RawSystemVerilogDesign]
     def _continuous_value(self, assignment: JsonObject) -> Any:
         target = self._object(assignment.get("left"), "assignment target")
         rhs = self._object(assignment.get("right"), "assignment value")
-        kind = self._kind(rhs)
-        if kind in {"AddExpression", "SubtractExpression"} and all(
-            self._kind(n) == "IdentifierName"
-            and isinstance(self._declared_types.get(
-                self._token_text(n.get("identifier"), "identifier")
-            ), VectorType)
-            for n in (target, rhs["left"], rhs["right"])
-        ):
-            with self._using_node_span(rhs):
-                return BinaryExpr(
-                    operator=BinaryOperator.ADD if kind == "AddExpression"
-                    else BinaryOperator.SUBTRACT,
-                    left=self._adapt_expression(rhs["left"]),
-                    right=self._adapt_expression(rhs["right"]),
-                    source_span=self._source_span,
-                )
+        if self._vector_name(target):
+            tree = self._additive_tree(rhs)
+            if tree is not None:
+                return tree
         return super()._continuous_value(assignment)
+
+    def _vector_name(self, node: JsonObject) -> bool:
+        if self._kind(node) != "IdentifierName":
+            return False
+        name = self._token_text(node.get("identifier"), "identifier")
+        return isinstance(self._declared_types.get(name), VectorType)
+
+    def _additive_tree(self, node: JsonObject) -> BinaryExpr | Identifier | None:
+        kind = self._kind(node)
+        if kind == "ParenthesizedExpression":
+            return self._additive_tree(node["expression"])
+        if self._vector_name(node):
+            return self._adapt_expression(node)
+        if kind not in {"AddExpression", "SubtractExpression"}:
+            return None
+        left = self._additive_tree(node["left"])
+        right = self._additive_tree(node["right"])
+        if left is None or right is None:
+            return None
+        with self._using_node_span(node):
+            return BinaryExpr(
+                operator=BinaryOperator.ADD if kind == "AddExpression" else BinaryOperator.SUBTRACT,
+                left=left, right=right, source_span=self._source_span,
+            )
 
     def _adapt_instances(self, member: JsonObject) -> list[Any]:
         with self._using_node_span(member):
@@ -608,6 +620,13 @@ class VerilogAdapter(SystemVerilogAdapter, ParserAdapter[RawSystemVerilogDesign]
 
     def _adapt_statement(self, statement: JsonObject, *, process: str) -> Any:
         with self._using_node_span(statement):
+            if (
+                process == "ff"
+                and self._kind(statement) == "ExpressionStatement"
+                and self._kind(statement["expr"]) == "AssignmentExpression"
+            ):
+                # 保留立即更新，交由模块级读写检查验证临时量是否私有。
+                return super()._adapt_statement(statement, process="comb")
             return super()._adapt_statement(statement, process=process)
 
     def _adapt_expression(self, expression: JsonObject) -> Any:

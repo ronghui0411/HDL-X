@@ -132,10 +132,12 @@ best-effort 不会跳过任何 RTL/结构节点。
 
 - non-ANSI port、implicit net、跨文件 compilation unit、任何 include、package/import；
 - `always_comb`/`always_ff` 等 SystemVerilog 构造，以及 initial/final/delay/wait/testbench；
-- sequential blocking、combinational nonblocking、混合 level/edge event、多时钟；
+- combinational nonblocking、混合 level/edge event、多时钟。时序 blocking 仅支持
+  模块顶层、无复位、无分支的混合过程，临时量必须私有、整对象且本次执行先写后读；
+  同一目标混用两种赋值、跨过程引用和直接 blocking 写输出均拒绝；
 - async reset event 与顶层 reset 条件的信号或 polarity 不一致；
 - tri-state/Z driver、多 driver、drive strength 与未建模 resolution；
-- 整向量连续直赋和两个向量标识符的单层加减之外，仍拒绝不安全的隐式
+- 整向量连续直赋和向量标识符组成的嵌套加减之外，仍拒绝不安全的隐式
   signed/unsigned 转换和位宽调整。开发分支中混合加减先按 unsigned 对齐，
   纯 signed 扩展保留符号，截断只保留低位。实例向量端口按参数绑定检查仿射位宽，
   不以默认值相同代替符号证明；外部覆盖须维持范围方向、合法索引和无溢出的整数运算；
@@ -466,9 +468,9 @@ CI 建议使用 Ubuntu 24.04：以官方 `ghdl/setup-ghdl@v1` 固定 GHDL `6.0.0
 官方 pyGHDL wheel 的 SHA-256，并对终端汇总强制要求 `passed=2, failed=0, skipped=0`。
 独立 `systemverilog-mvp` job 固定 `pyslang==11.0.0` Linux wheel URL 与 SHA-256，
 安装 Icarus/VVP；它先强制全部真实 Slang frontend integration 为
-`185/185 passed, 0 skipped`，再强制四项 Verilog-2001 编译和四项差分场景为
+`201/201 passed, 0 skipped`，再强制四项 Verilog-2001 编译和四项差分场景为
 `8/8 passed, 0 skipped`。新增 `verilog-to-vhdl-mvp` job 还固定 GHDL 6.0.0，
-并要求 Verilog→VHDL 差分 `13/13 passed, 0 skipped`，包括兄弟作用域和同名遮蔽。
+并要求 Verilog→VHDL 差分 `15/15 passed, 0 skipped`，包括兄弟作用域和同名遮蔽。
 本地无独立 simulator 时这些等价测试会明确
 skip；只有远端 jobs 实际运行成功后才能声称差分门禁通过。
 

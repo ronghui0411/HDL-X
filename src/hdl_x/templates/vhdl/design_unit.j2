@@ -28,8 +28,10 @@ architecture {{ unit.architecture_name }} of {{ unit.entity_name }} is
 {% for item in unit.items %}{% for comment in item.leading_comments %}    {{ comment | vhdl_comment }}
 {% endfor %}{% if item.kind == "concurrent_assignment" %}    {{ item.target }} <= {{ item.value }};
 {% elif item.kind == "process" %}    {{ item.label }} : process({{ item.sensitivity | join(", ") }})
-{% for declaration in item.declarations %}        variable {{ declaration.name }} : {{ declaration.type_text }};
-{% endfor %}    begin
+{% for declaration in item.declarations %}{% for comment in declaration.leading_comments %}        {{ comment | vhdl_comment }}
+{% endfor %}        variable {{ declaration.name }} : {{ declaration.type_text }};
+{% for comment in declaration.trailing_comments %}        {{ comment | vhdl_comment }}
+{% endfor %}{% endfor %}    begin
 {% for statement in item.body %}{{ statement | vhdl_statement(2) }}
 {% endfor %}    end process {{ item.label }};
 {% elif item.kind == "instance" %}    {{ item.label }} : entity work.{{ item.entity_name }}

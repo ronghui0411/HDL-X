@@ -55,12 +55,19 @@ class PySlangVerilogBackend(PySlangBackend):
     def _blocking_diagnostics(
         self, diagnostics: tuple[Any, ...], compilation: Any, pyslang: Any
     ) -> tuple[Any, ...]:
-        # 仅将连续赋值中已证明为整向量的直赋和单层加减交给显式位宽 lowering。
+        # 仅将整向量连续赋值的纯加减树交给显式位宽 lowering。
         if any(d.isError() for d in diagnostics):
             return diagnostics
         ranges = []
         kinds = pyslang.syntax.SyntaxKind
         expr = pyslang.ast.ExpressionKind
+
+        def additive(n: Any) -> bool:
+            if n.kind == kinds.ParenthesizedExpression:
+                return additive(n.expression)
+            if n.kind in (kinds.AddExpression, kinds.SubtractExpression):
+                return additive(n.left) and additive(n.right)
+            return n.kind == kinds.IdentifierName
 
         def collect(node: Any) -> None:
             if node.kind != expr.Assignment or not node.left.type.isPackedArray:
@@ -73,10 +80,7 @@ class PySlangVerilogBackend(PySlangBackend):
             ):
                 return
             rhs = syntax.right
-            if rhs.kind != kinds.IdentifierName and not (
-                rhs.kind in (kinds.AddExpression, kinds.SubtractExpression)
-                and rhs.left.kind == rhs.right.kind == kinds.IdentifierName
-            ):
+            if not additive(rhs):
                 return
             operands = []
             node.right.visit(lambda n: operands.append(n) if n.kind == expr.NamedValue else None)

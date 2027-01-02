@@ -332,24 +332,25 @@ class VhdlExpressionLowering:
     def _vector_value(
         self, value: object, target: VectorType, name: str, replacements: dict[str, str] | None
     ) -> str | None:
-        if isinstance(value, BinaryExpr) and value.operator in {
-            BinaryOperator.ADD, BinaryOperator.SUBTRACT
-        }:
-            args = [value.left, value.right]
-        else:
-            args = [value]
-        vectors = []
-        for arg in args:
-            if not isinstance(arg, Identifier):
-                return None
-            typ = self.rtl_types.get(arg.name)
-            if not isinstance(typ, VectorType):
-                return None
-            vectors.append(typ)
+        args: list[Identifier] = []
+
+        def collect(node: object) -> bool:
+            if isinstance(node, Identifier):
+                args.append(node)
+                return isinstance(self.rtl_types.get(node.name), VectorType)
+            return (
+                isinstance(node, BinaryExpr)
+                and node.operator in {BinaryOperator.ADD, BinaryOperator.SUBTRACT}
+                and collect(node.left) and collect(node.right)
+            )
+
+        if not collect(value):
+            return None
+        vectors = [self.rtl_types[arg.name] for arg in args]
         env = {key: Affine(((key, 1),)) for key in self.rtl_types}
         dest = width(target.range, env)
         signed = all(t.signed for t in vectors)
-        parts = []
+        parts = {}
         for arg, typ in zip(args, vectors, strict=True):
             text = self.expression(arg, replacements=replacements)
             src = width(typ.range, env)
@@ -358,15 +359,16 @@ class VhdlExpressionLowering:
             if src is None or dest is None or src != dest:
                 # 加减法对低 N 位封闭。signed resize 缩窄会保留符号位，
                 # 因此只用它扩展，再用 unsigned 截取低位。
-                if signed:
+                if signed and src is not None and dest is not None and src.before(dest):
+                    text = f"resize({text}, {name}'length)"
+                elif signed:
                     size = f"maximum({text}'length, {name}'length)"
                     text = f"signed(resize(unsigned(resize({text}, {size})), {name}'length))"
                 else:
                     text = f"resize({text}, {name}'length)"
-            parts.append(text)
-        result = parts[0]
-        if isinstance(value, BinaryExpr):
-            result += f" {_BINARY_OPERATORS[value.operator][0]} {parts[1]}"
+            parts[arg.name] = text
+        # 纯加减树共享上下文；沿用表达式渲染的结合性，不能逐层改变符号性。
+        result = self.expression(value, replacements=parts)
         if signed != target.signed:
             result = f"{'signed' if target.signed else 'unsigned'}({result})"
         return result
