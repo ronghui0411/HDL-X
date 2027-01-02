@@ -41,14 +41,7 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
         for module in design.modules:
             for item in self._iter_items(module.items):
                 if any(
-                    isinstance(expr, BinaryExpr)
-                    and expr.operator in {
-                        BinaryOperator.MULTIPLY, BinaryOperator.SHIFT_LEFT,
-                        BinaryOperator.SHIFT_RIGHT, BinaryOperator.ARITHMETIC_SHIFT_RIGHT,
-                        BinaryOperator.EQUAL, BinaryOperator.NOT_EQUAL, BinaryOperator.LESS_THAN,
-                        BinaryOperator.LESS_EQUAL, BinaryOperator.GREATER_THAN,
-                        BinaryOperator.GREATER_EQUAL,
-                    }
+                    self._requires_operator_warning(expr)
                     for expr in self._item_expressions(item)
                 ):
                     diagnostics.append(self._warning(
@@ -137,6 +130,19 @@ class VerilogToVhdlSemanticBoundaryAnalysis:
                             )
 
         return tuple(diagnostics)
+
+    @classmethod
+    def _requires_operator_warning(cls, expr: object) -> bool:
+        return isinstance(expr, BinaryExpr) and (
+            expr.operator in {
+                BinaryOperator.MULTIPLY, BinaryOperator.SHIFT_LEFT,
+                BinaryOperator.SHIFT_RIGHT, BinaryOperator.ARITHMETIC_SHIFT_RIGHT,
+                BinaryOperator.EQUAL, BinaryOperator.NOT_EQUAL, BinaryOperator.LESS_THAN,
+                BinaryOperator.LESS_EQUAL, BinaryOperator.GREATER_THAN,
+                BinaryOperator.GREATER_EQUAL,
+            } or cls._requires_operator_warning(expr.left)
+            or cls._requires_operator_warning(expr.right)
+        )
 
     @staticmethod
     def _warning(

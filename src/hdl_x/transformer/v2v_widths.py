@@ -38,7 +38,7 @@ class Affine(NamedTuple):
 Env = dict[str, Affine | None]
 
 
-def affine(node: object, env: Env) -> Affine | None:
+def affine(node: object, env: Env, indices: frozenset[str] = frozenset()) -> Affine | None:
     if isinstance(node, Identifier):
         return env.get(node.name)
     if isinstance(node, Literal):
@@ -46,7 +46,7 @@ def affine(node: object, env: Env) -> Affine | None:
     if type(node) is int:
         return Affine((), node)
     if isinstance(node, BinaryExpr):
-        a, b = affine(node.left, env), affine(node.right, env)
+        a, b = affine(node.left, env, indices), affine(node.right, env, indices)
         if a is not None and b is not None:
             if node.operator is BinaryOperator.ADD:
                 return a.combine(b)
@@ -57,11 +57,25 @@ def affine(node: object, env: Env) -> Affine | None:
                     return Affine().combine(b, a.constant)
                 if not b.terms:
                     return Affine().combine(a, b.constant)
+                # 仅在 generate 内为 genvar × 参数保留独立项；冒号不属于普通标识符。
+                for index, factor in ((a, b), (b, a)):
+                    if index.constant or len(index.terms) != 1:
+                        continue
+                    name, scale = index.terms[0]
+                    if (
+                        scale == 1
+                        and name in indices
+                        and all(k not in indices and ":" not in k for k, _ in factor.terms)
+                    ):
+                        terms = tuple((f"{name}:{k}", n) for k, n in factor.terms)
+                        return Affine(terms).combine(Affine(((name, 1),)), factor.constant)
     return None
 
 
-def bounds(node: Slice | VectorRange, env: Env) -> tuple[Affine, Affine] | None:
-    left, right = affine(node.left, env), affine(node.right, env)
+def bounds(
+    node: Slice | VectorRange, env: Env, indices: frozenset[str] = frozenset()
+) -> tuple[Affine, Affine] | None:
+    left, right = affine(node.left, env, indices), affine(node.right, env, indices)
     if left is None or right is None:
         return None
     if node.direction is RangeDirection.ASCENDING:

@@ -62,11 +62,18 @@ class PySlangVerilogBackend(PySlangBackend):
         kinds = pyslang.syntax.SyntaxKind
         expr = pyslang.ast.ExpressionKind
 
-        def additive(n: Any) -> bool:
+        def arithmetic(n: Any) -> bool:
             if n.kind == kinds.ParenthesizedExpression:
-                return additive(n.expression)
-            if n.kind in (kinds.AddExpression, kinds.SubtractExpression):
-                return additive(n.left) and additive(n.right)
+                return arithmetic(n.expression)
+            if n.kind in (kinds.AddExpression, kinds.SubtractExpression, kinds.MultiplyExpression):
+                return arithmetic(n.left) and arithmetic(n.right)
+            if n.kind in (
+                kinds.LogicalShiftLeftExpression, kinds.LogicalShiftRightExpression,
+                kinds.ArithmeticShiftRightExpression, kinds.ArithmeticShiftLeftExpression,
+            ):
+                return arithmetic(n.left) and n.right.kind in (
+                    kinds.IdentifierName, kinds.IntegerLiteralExpression,
+                )
             return n.kind == kinds.IdentifierName
 
         def collect(node: Any) -> None:
@@ -85,22 +92,12 @@ class PySlangVerilogBackend(PySlangBackend):
                 kinds.LessThanEqualExpression, kinds.GreaterThanExpression,
                 kinds.GreaterThanEqualExpression,
             }
-            shift = rhs.kind in {
-                kinds.LogicalShiftLeftExpression, kinds.LogicalShiftRightExpression,
-                kinds.ArithmeticShiftRightExpression, kinds.ArithmeticShiftLeftExpression,
-            }
             if compare:
                 if node.left.type.bitWidth != 1 or node.left.type.isPackedArray:
                     return
-            elif not node.left.type.isPackedArray:
-                return
-            if compare or shift or rhs.kind == kinds.MultiplyExpression:
-                if rhs.left.kind != kinds.IdentifierName or not (
-                    rhs.right.kind == kinds.IdentifierName
-                    or (shift and rhs.right.kind == kinds.IntegerLiteralExpression)
-                ):
+                if rhs.left.kind != kinds.IdentifierName or rhs.right.kind != kinds.IdentifierName:
                     return
-            elif not additive(rhs):
+            elif not node.left.type.isPackedArray or not arithmetic(rhs):
                 return
             operands = []
             node.right.visit(lambda n: operands.append(n) if n.kind == expr.NamedValue else None)

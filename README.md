@@ -141,7 +141,8 @@ best-effort 不会跳过任何 RTL/结构节点。
 - 开发分支另支持整向量直接乘法、移位和标量结果比较。移位量限非负十进制整数
   或静态 1–31 位 unsigned 向量；负数、过宽或未能证明安全的上下文不在支持范围。
   `HDLX-V2V-OPERATOR-META` 提醒仅保证稳定 0/1 输入，不保证 X/Z 传播。
-  嵌套乘法、移位应拆成独立赋值；仍拒绝不安全的隐式
+  整向量连续赋值支持嵌套加减、乘法及移位。共同宽度取目标和数据操作数的最大宽度，
+  移位量不参与；乘积在后续移位前截回共同宽度。仍拒绝不安全的隐式
   signed/unsigned 转换和位宽调整。开发分支中混合加减先按 unsigned 对齐，
   纯 signed 扩展保留符号，截断只保留低位。实例向量端口按参数绑定检查仿射位宽，
   不以默认值相同代替符号证明；外部覆盖须维持范围方向、合法索引和无溢出的整数运算；
@@ -166,8 +167,9 @@ generate 驱动分析按声明的词法作用域区分对象：兄弟 generate �
 重叠、整对象冲突或范围互斥无法证明时报告 `HDLX-V2V-MULTIPLE-DRIVER`。
 组合过程末尾回写整个对象，故按整对象检查；时序过程内重复写入仍视为同一驱动。
 
-循环内允许每次迭代独立的局部声明。写入外层对象时，除可证单次循环外，须由单个
-重复维度的 genvar 直接索引目标，如 `assign y[i] = a[i];`。重复写固定位置、复杂
+循环内允许每次迭代独立的局部声明。写入外层对象时，支持多维仿射索引及等宽分片，
+如 `y[4*i+2*j+1:4*i+2*j]`。从小步长开始逐维验证互斥；参数步长如 `i*W+j`
+要求 W 恰等于内层跨度，且外层端点为常量。重复写固定位置、复杂
 索引或多重循环无法证明互斥时，两种模式均以 `HDLX-V2V-GENERATE-DRIVER` 拒绝。
 符号范围不按默认参数展开；调用方仍需确保参数覆盖后各索引合法。
 
@@ -472,9 +474,9 @@ CI 建议使用 Ubuntu 24.04：以官方 `ghdl/setup-ghdl@v1` 固定 GHDL `6.0.0
 官方 pyGHDL wheel 的 SHA-256，并对终端汇总强制要求 `passed=2, failed=0, skipped=0`。
 独立 `systemverilog-mvp` job 固定 `pyslang==11.0.0` Linux wheel URL 与 SHA-256，
 安装 Icarus/VVP；它先强制全部真实 Slang frontend integration 为
-`222/222 passed, 0 skipped`，再强制四项 Verilog-2001 编译和四项差分场景为
+`247/247 passed, 0 skipped`，再强制四项 Verilog-2001 编译和四项差分场景为
 `8/8 passed, 0 skipped`。新增 `verilog-to-vhdl-mvp` job 还固定 GHDL 6.0.0，
-并要求 Verilog→VHDL 差分 `17/17 passed, 0 skipped`，包括兄弟作用域和同名遮蔽。
+并要求 Verilog→VHDL 差分 `19/19 passed, 0 skipped`，包括兄弟作用域和同名遮蔽。
 本地无独立 simulator 时这些等价测试会明确
 skip；只有远端 jobs 实际运行成功后才能声称差分门禁通过。
 

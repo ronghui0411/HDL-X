@@ -104,7 +104,7 @@ best-effort modes with an `HDLX-V2V-*` diagnostic:
 - sequential blocking outside the private scratch profile or combinational nonblocking;
 - `casex`/`casez`, wildcard matching or target-dependent X optimism;
 - implicit mixed sizing outside the direct vector assignment profile below,
-  including nested products and unsupported literal sizing;
+  including division in mixed arithmetic and unsupported literal sizing;
 - cross-file compilation units or unresolved external interfaces;
 - unlabeled/case generate, if-generate with independently labeled else hierarchy,
   dynamic bounds or unsupported generate-local declarations.
@@ -145,8 +145,10 @@ generate locals and shadowed declarations remain distinct, while unshadowed
 references to an ancestor declaration share its driver identity. Named and
 positional output connections are independent drivers. Static bit and slice
 intervals may coexist when disjoint. Combinational copy-back drives the whole
-object. A replicated write to an ancestor must directly index by the sole
-repeating genvar. Other mappings and unresolved overlaps fail in both modes.
+object. Replicated affine writes are checked in order of increasing absolute
+stride. Each dimension must separate the full inner interval. Parameter strides
+must match the inner span symbolically and have constant loop bounds. Holes
+in the enclosing interval are not reused. Unproven overlaps fail in both modes.
 Real GHDL/Icarus differential cases cover sibling scopes and shadowing.
 
 ### Development branch: vector widths and arithmetic
@@ -175,7 +177,9 @@ operands as unsigned; comparisons return a scalar. Shift data is extended
 before shifting, then truncated. Only signed arithmetic right shifts replicate
 the sign. Shift counts are nonnegative decimal integers within the VHDL integer
 range or static unsigned vectors up to 31 bits. Nested vector shifts/products
-are rejected. The operator profile assumes binary inputs, not X/Z propagation.
+and sums use the maximum of destination and data widths, excluding count operands.
+Products wrap at this width before subsequent shifts; final narrowing keeps low
+bits. The operator profile assumes binary inputs, not X/Z propagation.
 
 ## 7. Verification gates
 
@@ -193,11 +197,11 @@ The implementation is accepted only when all of these are true:
 
 The published RC passed the original Verilog→VHDL gate (`7/7 passed, 0 skipped`).
 The development branch adds sibling and shadowed generate scopes and requires
-`17/17 passed, 0 skipped`. The two scope cases compare all four binary input
+`19/19 passed, 0 skipped`. The two scope cases compare all four binary input
 combinations. Mixed instance/slice drivers and descending generated instances
 each compare all 16 four-bit inputs.
 Local frontend analysis alone does not establish trace equivalence.
-The four randomized benches share seed `0xAD03`, four directed samples and
+The six randomized benches share seed `0xAD03`, four directed samples and
 256 random samples. The clocked bench omits the first edge from comparison
 to initialize the previous-value output (259 versus 260 arithmetic samples).
 

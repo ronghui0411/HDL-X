@@ -66,12 +66,12 @@ FIXTURES = Path(__file__).parents[1] / "fixtures" / "verilog"
             "HDLX-V2V-SYSTEMVERILOG",
         ),
         (
-            "v3_unsupported_product_signed.v",
+            "v3_unsupported_div_signed.v",
             UnsupportedConstructError,
             "HDLX-V2V-SIGNED-SIZING",
         ),
         (
-            "v3_unsupported_product_sizing.v",
+            "v3_unsupported_div_sizing.v",
             UnsupportedConstructError,
             "HDLX-V2V-SIZING",
         ),

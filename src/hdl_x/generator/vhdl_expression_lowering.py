@@ -84,6 +84,10 @@ _COMPARISONS = {
     BinaryOperator.GREATER_EQUAL,
 }
 
+_SHIFTS = {
+    BinaryOperator.SHIFT_LEFT, BinaryOperator.SHIFT_RIGHT, BinaryOperator.ARITHMETIC_SHIFT_RIGHT,
+}
+
 
 class VhdlNameAllocator:
     """按 VHDL basic identifier 和大小写不敏感规则稳定分配名称。"""
@@ -319,6 +323,14 @@ class VhdlExpressionLowering:
         replacements: dict[str, str] | None = None,
     ) -> str:
         rtl_type = self.target_type(target)
+        if (
+            isinstance(target, Identifier) and isinstance(rtl_type, VectorType)
+            and isinstance(value, BinaryExpr)
+            and (isinstance(value.left, BinaryExpr) or isinstance(value.right, BinaryExpr))
+        ):
+            nested = self._mixed_tree(value, rtl_type, target_text, replacements)
+            if nested is not None:
+                return f"signed({nested})" if rtl_type.signed else nested
         if isinstance(value, BinaryExpr) and value.operator in _COMPARISONS | {
             BinaryOperator.MULTIPLY, BinaryOperator.SHIFT_LEFT, BinaryOperator.SHIFT_RIGHT,
             BinaryOperator.ARITHMETIC_SHIFT_RIGHT,
@@ -352,6 +364,79 @@ class VhdlExpressionLowering:
             return True
         return isinstance(self.target_type(node), VectorType)
 
+    def _mixed_tree(
+        self, value: BinaryExpr, target: VectorType, name: str, replacements: dict[str, str] | None
+    ) -> str | None:
+        leaves: dict[str, VectorType] = {}
+        special = False
+
+        def collect(node: object) -> bool:
+            nonlocal special
+            if isinstance(node, Identifier):
+                typ = self.target_type(node)
+                if not isinstance(typ, VectorType):
+                    return False
+                leaves[node.name] = typ
+                return True
+            if not isinstance(node, BinaryExpr):
+                return False
+            if node.operator in _SHIFTS:
+                special = True
+                return collect(node.left)
+            if node.operator == BinaryOperator.MULTIPLY:
+                special = True
+            elif node.operator not in (BinaryOperator.ADD, BinaryOperator.SUBTRACT):
+                return False
+            return collect(node.left) and collect(node.right)
+
+        if not collect(value) or not special:
+            return None
+        signed = all(t.signed for t in leaves.values())
+        widths = [target.width, *(t.width for t in leaves.values())]
+        if all(width is not None for width in widths):
+            size = str(max(widths))
+        else:
+            size = f"{name}'length"
+            for key in leaves:
+                source = (replacements or {}).get(key, self.names.get(key, key))
+                size = f"maximum({size}, {source}'length)"
+
+        def lower(node: Identifier | BinaryExpr) -> str:
+            # 每个节点保留共同宽度的位模式；仅扩展和算术右移需要有符号解释。
+            if isinstance(node, Identifier):
+                text = self.expression(node, replacements=replacements)
+                if signed:
+                    return f"unsigned(resize({text}, {size}))"
+                if leaves[node.name].signed:
+                    text = f"unsigned({text})"
+                return f"resize({text}, {size})"
+            x = lower(node.left)
+            op = node.operator
+            if op in _SHIFTS:
+                count = self._shift_count(node.right, replacements)
+                if signed and op is BinaryOperator.ARITHMETIC_SHIFT_RIGHT:
+                    return f"unsigned(shift_right(signed({x}), {count}))"
+                fn = "shift_left" if op is BinaryOperator.SHIFT_LEFT else "shift_right"
+                return f"{fn}({x}, {count})"
+            y = lower(node.right)
+            if op == BinaryOperator.MULTIPLY:
+                return f"resize({x} * {y}, {size})"
+            return f"({x} {_BINARY_OPERATORS[op][0]} {y})"
+
+        return f"resize({lower(value)}, {name}'length)"
+
+    def _shift_count(self, node: object, replacements: dict[str, str] | None) -> str:
+        typ = self.target_type(node)
+        if isinstance(node, Identifier) and isinstance(typ, VectorType):
+            if not typ.signed and typ.width is not None and 1 <= typ.width <= 31:
+                return f"to_integer({self.expression(node, replacements=replacements)})"
+        if isinstance(node, Literal) and type(node.value) is int and 0 <= node.value <= 2147483647:
+            return str(node.value)
+        raise GenerationError(
+            "移位量必须是非负整数或至多 31 位的 unsigned 向量",
+            code="HDLX-V2V-OPERATOR-SIZING", source_span=getattr(node, "source_span", None),
+        )
+
     def _sized_operator(
         self, value: BinaryExpr, target: object, name: str, replacements: dict[str, str] | None
     ) -> str:
@@ -369,9 +454,9 @@ class VhdlExpressionLowering:
         ):
             raise unsupported()
         x = self.expression(left, replacements=replacements)
-        y = self.expression(right, replacements=replacements)
         op = value.operator
         if op in _COMPARISONS or op is BinaryOperator.MULTIPLY:
+            y = self.expression(right, replacements=replacements)
             if not isinstance(right, Identifier) or not isinstance(b, VectorType):
                 raise unsupported()
             signed = a.signed and b.signed
@@ -389,13 +474,7 @@ class VhdlExpressionLowering:
                 size = f"maximum({x}'length + {y}'length, {name}'length)"
                 result = f"unsigned(resize({result}, {size}))"
         else:
-            if isinstance(right, Identifier) and isinstance(b, VectorType):
-                if b.signed or b.width is None or not 1 <= b.width <= 31:
-                    raise unsupported()
-                y = f"to_integer({y})"
-            elif not (isinstance(right, Literal) and type(right.value) is int
-                      and 0 <= right.value <= 2147483647):
-                raise unsupported()
+            y = self._shift_count(right, replacements)
             # 先按左操作数符号扩展，完成移位后才截断；右操作数不参与结果宽度。
             extended = f"resize({x}, maximum({x}'length, {name}'length))"
             arithmetic = a.signed and op is BinaryOperator.ARITHMETIC_SHIFT_RIGHT

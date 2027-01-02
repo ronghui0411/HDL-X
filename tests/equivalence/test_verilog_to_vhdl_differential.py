@@ -531,12 +531,20 @@ endmodule
 """
 
 
-def _random_benches(*, clocked: bool, extended: bool = False) -> tuple[str, str, int]:
+def _random_benches(
+    *, clocked: bool, extended: bool = False, grid: bool = False, math_unit: str = "NestedMath"
+) -> tuple[str, str, int]:
     rng = Random(0xAD03)
     words = [0, 65535, 0x8080, 0x7FFF] + [rng.getrandbits(16) for _ in range(256)]
     data = ", ".join(f'x"{word:04X}"' for word in words)
     init = "\n".join(f"words[{i}] = 16'h{word:04x};" for i, word in enumerate(words))
-    if extended and clocked:
+    if grid:
+        declarations = "signal y : unsigned(15 downto 0);"
+        dut = "Grid generic map(ROWS => 4) port map(x, y)"
+        verilog = """wire [15:0] y;
+    Grid #(.ROWS(4)) dut(x, y);"""
+        outputs = ["y"]
+    elif extended and clocked:
         declarations = """signal clk : std_logic := '0';
     signal q, previous : unsigned(7 downto 0);"""
         dut = ("PathOrder port map(clk, not x(15), x(14), x(13 downto 12), "
@@ -575,12 +583,12 @@ def _random_benches(*, clocked: bool, extended: bool = False) -> tuple[str, str,
         declarations = """signal wide, staged : unsigned(8 downto 0);
     signal cut : unsigned(2 downto 0);
     signal negative : signed(8 downto 0);"""
-        dut = ("NestedMath port map(signed(x(13 downto 9)), signed(x(8 downto 4)), "
+        dut = (f"{math_unit} port map(signed(x(13 downto 9)), signed(x(8 downto 4)), "
                "x(3 downto 0), wide, cut, negative, staged)")
-        verilog = """wire [8:0] wide, staged;
+        verilog = f"""wire [8:0] wide, staged;
     wire [2:0] cut;
     wire signed [8:0] negative;
-    NestedMath dut(x[13:9], x[8:4], x[3:0], wide, cut, negative, staged);"""
+    {math_unit} dut(x[13:9], x[8:4], x[3:0], wide, cut, negative, staged);"""
         outputs = ["wide", "cut", "negative", "staged"]
     report = ' & " " & '.join(f"to_string({name})" for name in outputs)
     if extended and not clocked:
@@ -644,6 +652,12 @@ endmodule
     ("fixture_name", "vhdl_testbench", "verilog_testbench", "trace_count"),
     [
         pytest.param("v3_nested_math.v", *_random_benches(clocked=False), id="random-add-tree"),
+        pytest.param(
+            "v3_mixed_tree.v",
+            *_random_benches(clocked=False, math_unit="MixedTree"),
+            id="random-mixed-tree",
+        ),
+        pytest.param("v3_grid.v", *_random_benches(clocked=False, grid=True), id="random-grid"),
         pytest.param("v3_ordered.v", *_random_benches(clocked=True), id="random-order"),
         pytest.param("v3_ops.v", *_random_benches(clocked=False, extended=True), id="random-ops"),
         pytest.param("v3_path_order.v", *_random_benches(clocked=True, extended=True),

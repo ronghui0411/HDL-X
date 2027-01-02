@@ -15,9 +15,9 @@ def test_030rc1_candidate_versions_and_sbom_are_consistent() -> None:
     required_text = {
         "README.md": (
             "0.3.0-rc1", "hdl_x-0.3.0rc1-py3-none-any.whl",
-            "222/222 passed, 0 skipped", "17/17 passed, 0 skipped",
+            "247/247 passed, 0 skipped", "19/19 passed, 0 skipped",
         ),
-        "V0_3_VERILOG_TO_VHDL_MVP.md": ("0.3.0-rc1", "7/7", "17/17 passed, 0 skipped"),
+        "V0_3_VERILOG_TO_VHDL_MVP.md": ("0.3.0-rc1", "7/7", "19/19 passed, 0 skipped"),
         "DEVELOPMENT_LOG.md": ("0.3.0-rc1 Candidate",),
         "THIRD_PARTY_NOTICES": ("HDL-X 0.3.0-rc1 Third-Party Notices",),
     }

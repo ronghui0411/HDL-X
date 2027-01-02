@@ -83,6 +83,63 @@ def _writes(item: object, modules: dict[str, Module]) -> Iterator[tuple[object, 
             yield item, stmt.target
 
 
+def _grid(target: object, loops: tuple[ForGenerate, ...], env: Env) -> Interval | None:
+    """从小步长到大步长证明每次平移均越过内层完整包围区间。"""
+    names = frozenset(loop.index_name for loop in loops)
+    if len(names) != len(loops):
+        return None
+    symbols = {**env, **{name: Affine(((name, 1),)) for name in names}}
+    if isinstance(target, Index):
+        low = high = affine(target.index, symbols, names)
+    elif isinstance(target, Slice):
+        pair = bounds(target, symbols, names)
+        if pair is None:
+            return None
+        low, high = pair
+    else:
+        return None
+    if low is None or high is None or high.before(low):
+        return None
+
+    def step(bound: Affine, name: str) -> Affine:
+        terms = tuple((k.split(":", 1)[1], n) for k, n in bound.terms if k.startswith(name + ":"))
+        return Affine(terms, dict(bound.terms).get(name, 0))
+
+    def base(bound: Affine) -> Affine:
+        terms = tuple((k, n) for k, n in bound.terms if k not in names and ":" not in k)
+        return Affine(terms, bound.constant)
+
+    strides = {name: step(low, name) for name in names}
+    if any(step(high, name) != strides[name] for name in names):
+        return None
+    low, high = base(low), base(high)
+
+    def order(g: ForGenerate) -> tuple[bool, int]:
+        delta = strides[g.index_name]
+        return bool(delta.terms), abs(delta.constant)
+
+    for loop in sorted(loops, key=order):
+        delta = strides[loop.index_name]
+        limits = bounds(loop.range, env)
+        if limits is None:
+            return None
+        if delta.terms:
+            # 参数步长必须恰好等于已证明的内层跨度，且循环端点为常数。
+            if delta != high.combine(low, -1).combine(Affine((), 1)):
+                return None
+            if any(limit.terms for limit in limits):
+                return None
+            low = low.combine(delta, limits[0].constant)
+            high = high.combine(delta, limits[1].constant)
+            continue
+        stride = delta.constant
+        if loop.range.width != 1 and not high.before(low.combine(Affine((), abs(stride)))):
+            return None
+        start, stop = limits if stride >= 0 else limits[::-1]
+        low, high = low.combine(start, stride), high.combine(stop, stride)
+    return low, high
+
+
 def _region(
     target: object, loops: tuple[ForGenerate, ...], item: object, key: Path, env: Env
 ) -> Interval | None:
@@ -90,20 +147,15 @@ def _region(
     if isinstance(item, CombinationalProcess):
         target = None
     repeated = [loop for loop in loops if loop.range.width != 1]
-    if isinstance(target, Index) and isinstance(target.index, Identifier):
-        index = target.index.name
-        if (
-            len(repeated) == 1
-            and repeated[0].index_name == index
-            and sum(loop.index_name == index for loop in loops) == 1
-        ):
-            return bounds(repeated[0].range, env)
     if repeated:
+        region = _grid(target, loops, env)
+        if region is not None:
+            return region
         raise SemanticError(
             f"generate {repeated[0].label} 无法证明各次迭代对 {'.'.join(key)!r} 的写入互斥",
             code="HDLX-V2V-GENERATE-DRIVER",
             source_span=item.source_span,
-            suggestion="使用循环局部信号，或用当前 genvar 直接索引外层目标。",
+            suggestion="使用循环局部信号，或用互不重叠的仿射索引或分片。",
         )
     if isinstance(target, Index):
         index = affine(target.index, env)
@@ -180,10 +232,8 @@ def _scope(
                     source_span=item.source_span,
                 )
             key, depth = local.get(root.name, ((root.name,), 0))
-            if isinstance(target, Index) and isinstance(target.index, Identifier):
-                if target.index.name in local and any(
-                    loop.index_name == target.index.name for loop in loops[depth:]
-                ):
+            if isinstance(target, Index | Slice):
+                if any(loop.index_name in local for loop in loops[depth:]):
                     raise SemanticError(
                         f"无法确认 {root.name!r} 的索引绑定到未遮蔽的 genvar",
                         code="HDLX-V2V-GENERATE-DRIVER",
@@ -192,7 +242,7 @@ def _scope(
             region = _region(target, loops[depth:], item, key, env)
             previous = drivers.setdefault(key, [])
             for other, interval in previous:
-                if other is owner:
+                if other is owner and not any(g.range.width != 1 for g in loops[depth:]):
                     continue
                 if (
                     region

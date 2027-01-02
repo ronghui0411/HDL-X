@@ -586,11 +586,8 @@ class VerilogAdapter(SystemVerilogAdapter, ParserAdapter[RawSystemVerilogDesign]
         rhs = self._object(assignment.get("right"), "assignment value")
         kind = self._kind(rhs)
         op = _BINARY_OPERATORS.get(kind)
-        if kind == "ArithmeticShiftLeftExpression":
-            op = BinaryOperator.SHIFT_LEFT
         if op in {
-            BinaryOperator.MULTIPLY, BinaryOperator.SHIFT_LEFT, BinaryOperator.SHIFT_RIGHT,
-            BinaryOperator.ARITHMETIC_SHIFT_RIGHT, BinaryOperator.EQUAL, BinaryOperator.NOT_EQUAL,
+            BinaryOperator.EQUAL, BinaryOperator.NOT_EQUAL,
             BinaryOperator.LESS_THAN, BinaryOperator.LESS_EQUAL, BinaryOperator.GREATER_THAN,
             BinaryOperator.GREATER_EQUAL,
         } and self._vector_name(rhs["left"]):
@@ -600,7 +597,7 @@ class VerilogAdapter(SystemVerilogAdapter, ParserAdapter[RawSystemVerilogDesign]
                     right=self._adapt_expression(rhs["right"]), source_span=self._source_span,
                 )
         if self._vector_name(target):
-            tree = self._additive_tree(rhs)
+            tree = self._arithmetic_tree(rhs)
             if tree is not None:
                 return tree
         return super()._continuous_value(assignment)
@@ -611,21 +608,28 @@ class VerilogAdapter(SystemVerilogAdapter, ParserAdapter[RawSystemVerilogDesign]
         name = self._token_text(node.get("identifier"), "identifier")
         return isinstance(self._declared_types.get(name), VectorType)
 
-    def _additive_tree(self, node: JsonObject) -> BinaryExpr | Identifier | None:
+    def _arithmetic_tree(self, node: JsonObject) -> BinaryExpr | Identifier | None:
         kind = self._kind(node)
         if kind == "ParenthesizedExpression":
-            return self._additive_tree(node["expression"])
+            return self._arithmetic_tree(node["expression"])
         if self._vector_name(node):
             return self._adapt_expression(node)
-        if kind not in {"AddExpression", "SubtractExpression"}:
+        op = _BINARY_OPERATORS.get(kind)
+        if kind == "ArithmeticShiftLeftExpression":
+            op = BinaryOperator.SHIFT_LEFT
+        shifts = {BinaryOperator.SHIFT_LEFT, BinaryOperator.SHIFT_RIGHT,
+                      BinaryOperator.ARITHMETIC_SHIFT_RIGHT}
+        if op not in shifts | {BinaryOperator.ADD, BinaryOperator.SUBTRACT,
+                                  BinaryOperator.MULTIPLY}:
             return None
-        left = self._additive_tree(node["left"])
-        right = self._additive_tree(node["right"])
+        left = self._arithmetic_tree(node["left"])
+        right = (self._adapt_expression(node["right"]) if op in shifts
+                 else self._arithmetic_tree(node["right"]))
         if left is None or right is None:
             return None
         with self._using_node_span(node):
             return BinaryExpr(
-                operator=BinaryOperator.ADD if kind == "AddExpression" else BinaryOperator.SUBTRACT,
+                operator=op,
                 left=left, right=right, source_span=self._source_span,
             )
 

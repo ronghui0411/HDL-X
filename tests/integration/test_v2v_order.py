@@ -123,7 +123,7 @@ def test_vector_ops() -> None:
 
 
 @pytest.mark.parametrize("strict", [False, True])
-@pytest.mark.parametrize("rhs", ["a << n", "(a * a) + a", "(a >> 1) + a"])
+@pytest.mark.parametrize("rhs", ["a << n", "(a * a) >> n", "(a >> n) + a"])
 def test_unsafe_operator_context(tmp_path: Path, strict: bool, rhs: str) -> None:
     path = tmp_path / "operator.v"
     path.write_text(
